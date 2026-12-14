@@ -1,0 +1,6 @@
+node_modules/
+*.npy
+jp/sat_full.png
+jp/bh_sat_full.png
+jp/suz_data.json
+shots/
