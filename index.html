@@ -304,9 +304,9 @@ renderer.shadowMap.enabled = true;
 renderer.info.autoReset=false;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const QUALITY_DEFS={
-  auto:{label:'자동',pr:1.5,shadow:2048,taps:32,samples:4,density:1},
-  high:{label:'높음',pr:1.75,shadow:4096,taps:44,samples:4,density:1},
-  balanced:{label:'균형',pr:1.2,shadow:3072,taps:32,samples:4,density:0.82},
+  auto:{label:'자동',pr:1.75,shadow:3072,taps:36,samples:4,density:1},
+  high:{label:'높음',pr:2,shadow:4096,taps:48,samples:4,density:1},
+  balanced:{label:'균형',pr:1.35,shadow:4096,taps:36,samples:4,density:0.9},
   low:{label:'절전',pr:0.85,shadow:1024,taps:16,samples:0,density:0.58}
 };
 let QUALITY='auto', autoScale=1, PR=1;
@@ -368,7 +368,7 @@ const postMat = new THREE.ShaderMaterial({
       float t=smoothstep(band,band+0.36,dy); float sx=smoothstep(0.32,0.5,abs(uv.x-0.5))*0.34;
       float depthBlur=smoothstep(1.9,4.6,d/max(focus,1.0))*0.44;
       float nearBlur=smoothstep(0.45,0.1,d/max(focus,1.0))*0.26;
-      float subj=1.0-0.86*smoothstep(0.55,0.8,d/max(focus,1.0))*(1.0-smoothstep(1.35,1.9,d/max(focus,1.0)));
+      float subj=1.0-0.97*smoothstep(0.45,0.75,d/max(focus,1.0))*(1.0-smoothstep(1.5,2.2,d/max(focus,1.0)));
       return clamp(max(t*(0.52+0.48*t),sx)+depthBlur+nearBlur,0.,1.)*strength*subj; }
     vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.,1.); }
     float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
@@ -389,7 +389,7 @@ const postMat = new THREE.ShaderMaterial({
             if(i>=taps) break;
             float fi=float(i)+0.5; float a=fi*2.399963+hash(vUv*res+float(i))*0.65; float rr=sqrt(fi/48.)*r;
             vec2 uv=vUv+vec2(cos(a),sin(a))*rr/res;
-            vec3 smp=texture2D(tColor,uv).rgb; float ds=lin(texture2D(tDepth,uv).x); float w=(0.2+0.8*smoothstep(0.,1.,coc(uv)/max(c0,0.05)))*exp(-abs(log(max(ds,1.0)/max(dc,1.0)))*1.6);
+            vec3 smp=texture2D(tColor,uv).rgb; smp=smp/(1.0+max(0.0,dot(smp,vec3(0.333))-1.1)*0.7); float ds=lin(texture2D(tDepth,uv).x); float w=(0.05+0.95*smoothstep(0.,1.,coc(uv)/max(c0,0.05)))*exp(-abs(log(max(ds,1.0)/max(dc,1.0)))*2.8);
             acc+=smp*w; wsum+=w;
           }
           col=mix(col,acc/wsum,smoothstep(0.35,2.4,r));
@@ -398,12 +398,12 @@ const postMat = new THREE.ShaderMaterial({
       { float c0=coc(vUv); vec2 px=1.0/res;
         vec3 nb=(texture2D(tColor,vUv+vec2(px.x,0.)).rgb+texture2D(tColor,vUv-vec2(px.x,0.)).rgb
                +texture2D(tColor,vUv+vec2(0.,px.y)).rgb+texture2D(tColor,vUv-vec2(0.,px.y)).rgb)*0.25;
-        col+=(col-nb)*(0.55*(1.0-c0)+0.08); }
+        col+=(col-nb)*(0.3*(1.0-c0)+0.04); }
       { vec3 bloom=vec3(0.); float bw=0.;
         for(int i=0;i<8;i++){ float a=float(i)*0.785398; vec2 o=vec2(cos(a),sin(a))*(7.0+float(i%3)*5.0)/res;
           vec3 smp=texture2D(tColor,vUv+o).rgb; float lum=dot(smp,vec3(0.299,0.587,0.114));
-          float w=smoothstep(0.72,1.5,lum); bloom+=smp*w; bw+=w; }
-        if(bw>0.01) col+=(bloom/bw)*0.1*(1.0-night*0.3); }
+          float w=smoothstep(1.0,2.2,lum); bloom+=smp*w; bw+=w; }
+        if(bw>0.01) col+=(bloom/bw)*0.045*(1.0-night*0.3); }
       { vec2 q=vUv-vec2(0.5,0.42); float dq=length(q); float w=spd*smoothstep(0.24,0.64,dq);
         if(w>0.01){ vec3 a2=vec3(0.); for(int i=1;i<=8;i++){ a2+=texture2D(tColor,vUv-q*((float(i)+hash(vUv*res+float(i)))*0.0055*spd)).rgb; } col=mix(col,a2/8.,min(1.,w*1.25)); } }
       col=aces(col*(1.04-night*0.08));
@@ -458,8 +458,8 @@ nightScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2), nightMat));
 const SKY_MATS=[];
 function setNight(on){ state.night=!!on; const b=document.getElementById('nightBtn');
   if(b){ b.querySelector('b').textContent=on?'밤':'낮'; b.setAttribute('aria-pressed',on?'true':'false'); }
-  if(sun){ sun.intensity=on?0.85:3.35; sun.color.set(on?'#b9c8ff':(track?track.T.palette.sun:'#fff6ea')); }
-  if(hemiL) hemiL.intensity=on?1.5:1.5;
+  if(sun){ sun.intensity=on?0.85:3.95; sun.color.set(on?'#b9c8ff':(track?track.T.palette.sun:'#fff6ea')); }
+  if(hemiL) hemiL.intensity=on?1.5:1.02;
   if(scene&&track){ scene.fog.color.set(on?'#101827':track.T.palette.sky); scene.background=new THREE.Color(on?'#0b1220':track.T.palette.sky); }
   for(const m of SKY_MATS) m.uniforms.night.value=on?1:0;
   postMat.uniforms.night.value=on?1:0;
@@ -608,9 +608,9 @@ function buildTrees(LIST=TREES,PAL0,seed=23){ if(!LIST.length) return; const R=r
       sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
 varying vec3 vWp; float lh(vec3 p){ return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453); }
 float ln(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(lh(i),lh(i+vec3(1,0,0)),f.x),mix(lh(i+vec3(0,1,0)),lh(i+vec3(1,1,0)),f.x),f.y),mix(mix(lh(i+vec3(0,0,1)),lh(i+vec3(1,0,1)),f.x),mix(lh(i+vec3(0,1,1)),lh(i+vec3(1,1,1)),f.x),f.y),f.z); }`).replace('#include <color_fragment>',`#include <color_fragment>
-  { float a=ln(vWp*1.6), b=ln(vWp*5.5), c=lh(floor(vWp*14.0)); diffuseColor.rgb*=0.58+0.46*a+0.34*(b-0.5);
+  { float a=ln(vWp*1.6), b=ln(vWp*5.5), c=lh(floor(vWp*14.0)); diffuseColor.rgb*=0.72+0.34*a+0.2*(b-0.5);
   diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.24,1.2,0.82),step(0.78,c)*0.55);
-  diffuseColor.rgb*=1.0-0.38*step(c,0.12);
+  diffuseColor.rgb*=1.0-0.2*step(c,0.12);
   vec3 Vv=normalize(vViewPosition); vec3 Nv=normalize(vNormal);
   float rim=pow(1.0-abs(dot(Nv,Vv)),2.4);
   diffuseColor.rgb+=diffuseColor.rgb*rim*0.34;
@@ -890,10 +890,11 @@ function grit(mat,amt){ const tD=LT('tex/concrete_d.jpg',1,1,true); mat.onBefore
         gWin=step(0.1,f.x)*step(f.x,0.9)*step(0.3,f.y)*step(f.y,0.82); float h=fract(sin(dot(floor(g),vec2(127.1,311.7)))*43758.5);
         diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(0.03,0.06,0.09),vec3(0.22,0.36,0.46),h*0.6),gWin); } }`).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,0.06,gWin);'); }; return mat; }
 
-function weather(mat,amt,stain){ mat.onBeforeCompile=sh=>{ sh.uniforms.uAmt={value:amt}; sh.uniforms.uStain={value:stain||0};
+const CLOUD_T={value:0};
+function weather(mat,amt,stain){ mat.onBeforeCompile=sh=>{ sh.uniforms.uAmt={value:amt}; sh.uniforms.uStain={value:stain||0}; sh.uniforms.uTime=CLOUD_T;
   sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>','#include <begin_vertex>\nvWp=(modelMatrix*vec4(transformed,1.0)).xyz;');
   sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
-varying vec3 vWp; uniform float uAmt; uniform float uStain; float wh(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+varying vec3 vWp; uniform float uAmt; uniform float uStain; uniform float uTime; float wh(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float wn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(wh(i),wh(i+vec2(1,0)),f.x),mix(wh(i+vec2(0,1)),wh(i+vec2(1,1)),f.x),f.y); }`).replace('#include <map_fragment>',`#ifdef USE_MAP
   { vec2 U=vMapUv; mat2 r1=mat2(0.8,-0.6,0.6,0.8), r2=mat2(-0.28,0.96,-0.96,-0.28); vec4 t1=texture2D(map,U), t2=texture2D(map,r1*U*0.73+vec2(0.37,0.11)), t3=texture2D(map,r2*U*1.31+vec2(0.6,0.83));
     float b1=smoothstep(0.3,0.7,wn(U*0.6+2.1)), b2=smoothstep(0.35,0.65,wn(U*0.45+8.7)); vec4 tx=mix(mix(t1,t2,b1),t3,b2*0.6);   // 타일 반복이 바둑판으로 보이지 않게 회전한 세 배율을 섞음
@@ -906,7 +907,11 @@ float wn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(w
     diffuseColor.rgb*=mix(vec3(1.0),vec3(1.1,1.03,0.86),dry*min(1.0,uAmt*2.2));
     float micro=wn(q*6.5)*0.6+wn(q*17.0+5.0)*0.4; diffuseColor.rgb*=0.93+0.14*micro;
     float patchAmt=smoothstep(0.72,0.92,wn(q*0.028+31.0)); diffuseColor.rgb*=1.0-0.10*patchAmt;
-    float crack=smoothstep(0.035,0.0,abs(wn(q*0.16+4.0)-0.5)); diffuseColor.rgb*=1.0-0.10*crack; }`); }; return mat; }
+    float crack=smoothstep(0.035,0.0,abs(wn(q*0.16+4.0)-0.5)); diffuseColor.rgb*=1.0-0.10*crack;
+    float cloud=wn(q*0.004+vec2(uTime*0.008,uTime*0.003))*0.65+wn(q*0.011-vec2(uTime*0.005,0.0))*0.35;
+    diffuseColor.rgb*=1.0-0.16*smoothstep(0.52,0.8,cloud); }`)
+    .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+    roughnessFactor=clamp(roughnessFactor+(wn(vWp.xz*2.6)-0.5)*0.22,0.05,1.0);`); }; return mat; }
 function groundMat(mat,grass,sat){ const tS=LT(grass?'tex/ground_d.jpg':'tex/sand2_d.jpg',1,1,true); mat.onBeforeCompile=sh=>{ sh.uniforms.tSand={value:tS};
   if(sat){ sh.uniforms.tSat={value:sat.tex}; sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float satw; varying float vSatw;').replace('#include <begin_vertex>','#include <begin_vertex>\nvSatw=satw;'); }   // 타일 반복이 보이지 않게 두 배율을 섞고 모래 텍스처를 큰 무늬로 섞음
   sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
@@ -990,7 +995,7 @@ function buildGrassTufts(d,R){
   const tex=canvasTex(256,256,(g,w,h)=>{ g.clearRect(0,0,w,h);
     for(let k=0;k<170;k++){ const x=14+R()*(w-28), bend=(R()-0.5)*56, ht=h*(0.4+R()*0.55), wd=1.6+R()*2.6;
       const gr=g.createLinearGradient(0,h,0,h-ht);
-      if(grass){ gr.addColorStop(0,'#7d9455'); gr.addColorStop(0.6,'#9db168'); gr.addColorStop(1,'#c2cd8a'); }
+      if(grass){ gr.addColorStop(0,'#5d7440'); gr.addColorStop(0.6,'#7c9452'); gr.addColorStop(1,'#a3b56a'); }
       else { gr.addColorStop(0,'#6d5a34'); gr.addColorStop(0.6,'#97824e'); gr.addColorStop(1,'#c2ab72'); }
       g.fillStyle=gr; g.beginPath();
       g.moveTo(x-wd,h); g.quadraticCurveTo(x-wd*0.4,h-ht*0.6,x+bend,h-ht);
@@ -1243,10 +1248,12 @@ function buildScene(id){
   const T=TRACKS[id]; const d=buildTrackData(T); track=d;
   scene=new THREE.Scene(); const pal=T.palette;
   scene.background=new THREE.Color(pal.sky); scene.fog=new THREE.Fog(pal.sky,850,5200); DENSITY_MESHES=[];
-  hemiL=new THREE.HemisphereLight('#d8e6f2',pal.hemiG||'#8a9478',1.5); scene.add(hemiL); LAMPS=[];
+  hemiL=new THREE.HemisphereLight('#d8e6f2',pal.hemiG||'#8a9478',1.02); scene.add(hemiL); LAMPS=[];
+  scene.environmentIntensity=0.5;
+  const fill=new THREE.DirectionalLight('#cfe0f2',0.38); fill.position.set(-600,420,-800); scene.add(fill);
   const sky=makeSky(true); scene.add(sky);
   { const pm=new THREE.PMREMGenerator(renderer), es=new THREE.Scene(); es.add(makeSky()); scene.environment=ENV||pm.fromScene(es,0,1,20000).texture; pm.dispose(); }
-  sun=new THREE.DirectionalLight(pal.sun,3.35); sun.castShadow=true; sun.shadow.mapSize.set(qualityDef().shadow,qualityDef().shadow); sun.shadow.radius=3.4;
+  sun=new THREE.DirectionalLight(pal.sun,3.95); sun.castShadow=true; sun.shadow.mapSize.set(qualityDef().shadow,qualityDef().shadow); sun.shadow.radius=3.4;
   const sc=sun.shadow.camera; sc.left=-190; sc.right=190; sc.top=190; sc.bottom=-190; sc.near=50; sc.far=2400; sun.shadow.bias=-0.00012; sun.shadow.normalBias=0.32;
   scene.add(sun, sun.target);
 
@@ -2169,7 +2176,7 @@ const carbonShader=mat=>{
   return mat;
 };
 const CARMAT={
-  paint:new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:0.23,metalness:0.05,clearcoat:0.88,clearcoatRoughness:0.1,envMapIntensity:1.18,side:THREE.DoubleSide}),
+  paint:new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:0.3,metalness:0.04,clearcoat:0.68,clearcoatRoughness:0.18,envMapIntensity:0.95,side:THREE.DoubleSide}),
   matte:carbonShader(new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.52,metalness:0.28,envMapIntensity:0.9,side:THREE.DoubleSide})),
   wheel:new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.58,metalness:0.3,envMapIntensity:0.95}),
   ring:new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.42,metalness:0.05,envMapIntensity:0.8})
@@ -2885,6 +2892,7 @@ function frame(now){
   if(window.__crowdMats) for(const m of window.__crowdMats) m.userData.time.value=now/1000;
   if(window.__flagMat) window.__flagMat.userData.time.value=now/1000;
   if(window.__grassMat&&window.__grassMat.userData.sh) window.__grassMat.userData.sh.uniforms.uTime.value=now/1000;
+  if(typeof CLOUD_T!=='undefined') CLOUD_T.value=now/1000;
 
   // 자동 품질: 프레임이 무거우면 해상도를 단계적으로 낮추고, 여유가 있으면 되돌린다.
   if(QUALITY==='auto'&&rawDt>0&&rawDt<0.5){
@@ -2992,7 +3000,7 @@ function frame(now){
     scene.fog.far+=(fogFar-scene.fog.far)*Math.min(1,dt*2);
   }
   {
-    const ext=state.view===0?210:state.view===4?260:state.view===1?560:state.view===3?Math.min(1100,Math.max(150,FC.dist*2.2)):1100;
+    const ext=state.view===0?158:state.view===4?205:state.view===1?560:state.view===3?Math.min(1100,Math.max(150,FC.dist*2.2)):1100;
     const sc=sun.shadow.camera;
     sun.shadow.normalBias=ext>350?0.55:0.2;
     if(sc.right!==ext){ sc.left=sc.bottom=-ext; sc.right=sc.top=ext; sc.updateProjectionMatrix(); }
@@ -3005,7 +3013,7 @@ function frame(now){
   { const tp=sun.target.position, snap=0.5; tp.x=Math.round(tp.x/snap)*snap; tp.z=Math.round(tp.z/snap)*snap; }
   sun.position.copy(sun.target.position).addScaledVector(SUN,1200);
 
-  const taaOn=QUALITY!=='low'&&taaRT[0];
+  const taaOn=false;   // 재투영 잔상(smearing) 때문에 끔: MSAA+CAS로 대체
   const camMovePre=camera.position.distanceTo(_prevCamPos);
   if(taaOn){ const hj=HALTON[taaFrame%8]; taaFrame++;
     const jAmp=camMovePre>0.18?0:1-Math.min(0.85,camMovePre*2.2);
