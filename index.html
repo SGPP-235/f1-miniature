@@ -856,7 +856,10 @@ float wn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(w
 #endif`).replace('#include <color_fragment>',`#include <color_fragment>
   { vec2 q=vWp.xz; float n=0.45*wn(q*0.045)+0.3*wn(q*0.16+7.1)+0.17*wn(q*0.55+3.3)+0.08*wn(q*2.3);
     diffuseColor.rgb*=1.0+uAmt*(n-0.5)*2.0; float st=smoothstep(0.58,0.82,wn(q*0.11+19.7))*wn(q*0.7+1.3); diffuseColor.rgb*=1.0-uStain*st;
-    float agg=wh(floor(q*18.0)); diffuseColor.rgb*=0.94+0.12*agg;
+    float agg=wh(floor(q*18.0)); diffuseColor.rgb*=0.92+0.16*agg;
+    float dry=smoothstep(0.55,0.85,wn(q*0.06+13.7))*smoothstep(0.4,0.75,wn(q*0.23+2.9));
+    diffuseColor.rgb*=mix(vec3(1.0),vec3(1.1,1.03,0.86),dry*min(1.0,uAmt*2.2));
+    float micro=wn(q*6.5)*0.6+wn(q*17.0+5.0)*0.4; diffuseColor.rgb*=0.93+0.14*micro;
     float patchAmt=smoothstep(0.72,0.92,wn(q*0.028+31.0)); diffuseColor.rgb*=1.0-0.10*patchAmt;
     float crack=smoothstep(0.035,0.0,abs(wn(q*0.16+4.0)-0.5)); diffuseColor.rgb*=1.0-0.10*crack; }`); }; return mat; }
 function groundMat(mat,grass,sat){ const tS=LT(grass?'tex/ground_d.jpg':'tex/sand2_d.jpg',1,1,true); mat.onBeforeCompile=sh=>{ sh.uniforms.tSand={value:tS};
@@ -869,6 +872,10 @@ float gn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(g
   float w1=gn(U*0.19+1.7), w2=gn(U*0.13+5.1); vec4 tx=mix(mix(a1,a2,smoothstep(0.25,0.75,w1)),a3,smoothstep(0.3,0.7,w2)*0.7);
   vec4 sd=texture2D(tSand,U*0.35); sd.rgb*=vec3(1.18,1.1,1.02); tx=mix(tx,sd,smoothstep(0.42,0.78,m2)*${grass?'0.22':'0.85'});
   tx.rgb*=0.86+0.28*gn(U*0.02+3.1);
+  { vec4 dt=texture2D(map,rt*U*5.3+vec2(0.13,0.71)); float dl2=dot(dt.rgb,vec3(0.3,0.59,0.11));
+    tx.rgb*=0.88+0.24*dl2; }
+  { float dirt=smoothstep(0.6,0.88,gn(U*0.09+21.4))*smoothstep(0.35,0.7,gn(U*0.31+4.2));
+    tx.rgb=mix(tx.rgb,tx.rgb*vec3(1.22,1.05,0.78),dirt*0.5); }
   vec4 av=mix(textureLod(map,U,10.),textureLod(tSand,U*0.35,10.),0.4); tx=mix(tx,av,smoothstep(90.,1100.,length(vViewPosition))*0.75);   // 멀리서는 평균색으로(무늬 반복 억제)
   ${grass?'':'tx.rgb=mix(av.rgb*1.04,tx.rgb,0.5);'}   // 모래 바닥 얼룩을 눌러 고르게
   float gl=dot(tx.rgb,vec3(0.3,0.59,0.11)); tx.rgb=mix(vec3(gl),tx.rgb,${grass?'0.94':'0.55'})*${grass?'vec3(1.0,1.03,0.9)':'vec3(1.1,1.03,0.9)'};${sat?`
@@ -877,6 +884,71 @@ float gn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(g
 #endif`); }; return mat; }
 
 /* 코너 표지, 대형 화면, TV 카메라, 타이어/텍프로 방벽, 먼 산줄기 */
+function buildGrassTufts(d,R){
+  const grass=d.T.runoff==='grass', N=d.N, hw=d.T.halfW;
+  const tex=canvasTex(256,256,(g,w,h)=>{ g.clearRect(0,0,w,h);
+    for(let k=0;k<170;k++){ const x=14+R()*(w-28), bend=(R()-0.5)*56, ht=h*(0.4+R()*0.55), wd=1.6+R()*2.6;
+      const gr=g.createLinearGradient(0,h,0,h-ht);
+      if(grass){ gr.addColorStop(0,'#687f45'); gr.addColorStop(0.6,'#879e55'); gr.addColorStop(1,'#b3c078'); }
+      else { gr.addColorStop(0,'#6d5a34'); gr.addColorStop(0.6,'#97824e'); gr.addColorStop(1,'#c2ab72'); }
+      g.fillStyle=gr; g.beginPath();
+      g.moveTo(x-wd,h); g.quadraticCurveTo(x-wd*0.4,h-ht*0.6,x+bend,h-ht);
+      g.quadraticCurveTo(x+wd*0.4,h-ht*0.6,x+wd,h); g.closePath(); g.fill(); }
+    g.globalCompositeOperation='destination-out';
+    const eg=g.createLinearGradient(0,h,0,h*0.62); eg.addColorStop(0,'rgba(0,0,0,0.92)'); eg.addColorStop(1,'rgba(0,0,0,0)');
+    g.fillStyle=eg; g.fillRect(0,h*0.62,w,h*0.38); g.globalCompositeOperation='source-over'; });
+  tex.wrapS=tex.wrapT=THREE.ClampToEdgeWrapping;
+  const p1=new THREE.PlaneGeometry(0.95,0.5); p1.translate(0,0.24,0);
+  const p2=p1.clone(); p2.rotateY(Math.PI/2);
+  const geo=mergeGeos([p1,p2]);
+  const mat=new THREE.MeshStandardMaterial({map:tex,alphaTest:0.45,side:THREE.DoubleSide,roughness:1,envMapIntensity:0.35});
+  mat.onBeforeCompile=sh=>{ sh.uniforms.uTime={value:0}; mat.userData.sh=sh;
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uTime;')
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        float gFade=1.0-smoothstep(50.0,125.0,distance(cameraPosition,instanceMatrix[3].xyz));
+        transformed.xyz*=max(gFade,0.001);
+        float swayPh=instanceMatrix[3][0]*0.35+instanceMatrix[3][2]*0.27;
+        transformed.x+=sin(uTime*1.7+swayPh)*0.045*max(0.0,position.y);
+        transformed.z+=cos(uTime*1.3+swayPh*1.3)*0.03*max(0.0,position.y);
+      #endif`); };
+  window.__grassMat=mat;
+  const COUNT=grass?15000:8000, spots=[];
+  let guard=0;
+  while(spots.length<COUNT&&guard++<COUNT*14){
+    const i=Math.floor(R()*N), sg=R()<0.5?-1:1, lim=sg<0?d.OL[i]:d.OR[i];
+    if(d.bridge[i]||d.under[i]||d.gap[sg<0?0:1][i]) continue;
+    const o=hw+3.2+R()*Math.max(1,lim-hw-4.2);
+    if(o>lim-0.8) continue;
+    const x=d.X[i]+d.rx(i)*sg*o+(R()-0.5)*2.4, z=d.Z[i]+d.rz(i)*sg*o+(R()-0.5)*2.4;
+    if(d.auxNear(x,z)[0]<7) continue;
+    spots.push([x,d.Y[i]-0.07,z]);
+  }
+  const im=new THREE.InstancedMesh(geo,mat,spots.length);
+  const M=new THREE.Matrix4(),Q=new THREE.Quaternion(),V=new THREE.Vector3(),S=new THREE.Vector3(),C=new THREE.Color(),up=new THREE.Vector3(0,1,0);
+  const PAL=grass?['#ffffff','#dfe8c8','#c4d6a4','#eef2da','#b9cc92']:['#ffffff','#e8dcc0','#d8c8a4','#f2ead2'];
+  spots.forEach((sp,k)=>{ Q.setFromAxisAngle(up,R()*6.28);
+    const sc=0.6+R()*0.65; S.set(sc,sc*(0.55+R()*0.45),sc);
+    M.compose(V.set(sp[0],sp[1],sp[2]),Q,S); im.setMatrixAt(k,M);
+    im.setColorAt(k,C.set(PAL[Math.floor(R()*PAL.length)])); });
+  im.receiveShadow=true; im.computeBoundingSphere(); scene.add(im);
+  DENSITY_MESHES.push({mesh:im,full:spots.length,kind:'grass',cast:false});
+}
+function mergeGeos(gs){
+  let vc=0,ic=0; for(const g of gs){ vc+=g.attributes.position.count; ic+=g.index?g.index.count:g.attributes.position.count; }
+  const pos=new Float32Array(vc*3),nor=new Float32Array(vc*3),uv=new Float32Array(vc*2),idx=new Uint32Array(ic);
+  let vo=0,io=0;
+  for(const g of gs){ pos.set(g.attributes.position.array,vo*3); nor.set(g.attributes.normal.array,vo*3); uv.set(g.attributes.uv.array,vo*2);
+    if(g.index){ for(let k=0;k<g.index.count;k++) idx[io++]=g.index.array[k]+vo; }
+    else for(let k=0;k<g.attributes.position.count;k++) idx[io++]=k+vo;
+    vo+=g.attributes.position.count; }
+  const out=new THREE.BufferGeometry();
+  out.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  out.setAttribute('normal',new THREE.BufferAttribute(nor,3));
+  out.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+  out.setIndex(new THREE.BufferAttribute(idx,1));
+  return out;
+}
 function buildTrackFurniture(d,B){
   const N=d.N,hw=d.T.halfW;
   B.base.identity();
@@ -1254,7 +1326,7 @@ function buildScene(id){
     for(const m of [ip,ia]){ m.castShadow=true; m.receiveShadow=true; m.computeBoundingSphere(); scene.add(m); } };
   for(const sg of [-1,1]){ let run=-1; const flush=k=>{ if(run>=0&&k-run>3) catchF(run,k-run,sg); run=-1; };
     for(let i=0;i<N;i++){ const g=d.gap[sg<0?0:1][i]||(T.pit&&sg>0&&d.along(i)>T.pit.from-30&&d.along(i)<T.pit.to+30); if(!g&&run<0) run=i; if(g) flush(i); } flush(N); } d.catchDone();
-  T.scenery(d,B,R); buildTrackFurniture(d,B);
+  T.scenery(d,B,R); buildTrackFurniture(d,B); buildGrassTufts(d,R);
   buildPalms(); buildTrees(TREES,T.treePal); buildTrees(SAKURA,['#eecdd6','#e8c2cd','#f2dbe1','#e3b7c4','#f4e4e8','#eac6d0'],24); buildCedars(); buildFar(); buildCrowd(); buildFlags(); { const sc0=scene; MODELP.then(()=>{ if(scene!==sc0) return; scatter('namaqualand_boulder_02',ROCKS,'#e9d2b4'); scatter('shrub_01',SHRUBS,'#c9c08a');
     }); }
   scene.add(TX.glass.mesh(new THREE.MeshStandardMaterial({map:TX.T.glass,roughness:0.12,metalness:0.55,envMapIntensity:1.6})));
@@ -2200,8 +2272,8 @@ function buildCar(t,num){
   M.box('#8a6a3c',0,0.07,0.55,0.3,0.03,3.0);
   for(const sx of [-1,1]){
     M.box(carbon,sx*0.965,0.155,0.88,0.025,0.085,2.05,-sx*0.025);
-    for(let q=0;q<3;q++) M.box(carbon,sx*(0.49+q*0.12),0.2,-0.98+q*0.09,0.02,0.15,0.68,sx*0.13);
-    M.box(carbon,sx*0.62,0.3,-0.8,0.03,0.31,0.52);
+    for(let q=0;q<3;q++) M.box(carbon,sx*(0.49+q*0.12),0.17,-0.98+q*0.09,0.016,0.1,0.6,sx*0.13);
+    M.box(carbon,sx*0.6,0.26,-0.82,0.025,0.22,0.42);
     M.box(carbon,sx*0.11,0.2,-2.94,0.028,0.15,0.32);
     M.box(carbon,sx*0.1,0.78,2.18,0.028,0.48,0.08);
     for(let q=0;q<4;q++) M.box(carbon,sx*(0.16+q*0.17),0.2,2.58,0.018,0.17,0.32);
@@ -2232,14 +2304,15 @@ function buildCar(t,num){
     const cx=sx*0.58;
     addWing(P,0.82,0.42,0.028,0.035,cx,0.095,-3.24,0.05,t.wing);
     addWing(P,0.8,0.25,0.022,0.03,cx,0.15,-2.94,0.19,t.accent);
-    P.box(t.accent,sx*0.995,0.235,-2.97,0.022,0.31,0.74);
-    P.box(t.wing,sx*0.985,0.4,-2.8,0.02,0.065,0.38);
+    { const sh=new THREE.Shape(); sh.moveTo(-3.32,0.06); sh.lineTo(-2.62,0.06); sh.quadraticCurveTo(-2.58,0.3,-2.78,0.34);
+      sh.lineTo(-3.18,0.3); sh.quadraticCurveTo(-3.34,0.2,-3.32,0.06);
+      const ep=new THREE.ExtrudeGeometry(sh,{depth:0.02,bevelEnabled:false}); ep.rotateY(-Math.PI/2);
+      P.add(ep,t.wing,sx*0.99,0,0); }
+    P.box(t.accent,sx*0.99,0.335,-2.92,0.024,0.03,0.5);
     M.box(carbon,sx*0.965,0.1,-2.58,0.075,0.03,0.26);
     M.box(carbon,sx*0.15,0.27,-2.84,0.025,0.27,0.05);
     M.box(carbon,sx*0.86,0.31,-2.72,0.018,0.16,0.3);
-    addWing(P,0.3,0.14,0.014,0.02,sx*0.8,0.42,-2.86,0.5,t.accent);
-    M.box(carbon,sx*0.93,0.36,-2.86,0.02,0.14,0.2);
-    P.box(t.body,sx*0.24,0.52,-2.3,0.07,0.05,0.14);
+    P.box(t.body,sx*0.2,0.5,-2.32,0.05,0.035,0.1);
   }
   activeWing(wingMat,0.78,0.2,0.02,0.03,0.58,0.205,-2.8,0.42,0.1,t.wing,true);
   activeWing(wingMat,0.74,0.16,0.018,0.025,0.58,0.272,-2.67,0.62,0.16,t.wing,true);
@@ -2251,15 +2324,15 @@ function buildCar(t,num){
   for(const sx of [-1,1]){
     { const sh=new THREE.Shape(); sh.moveTo(1.98,0.55); sh.lineTo(2.62,0.6); sh.lineTo(2.66,1.04); sh.lineTo(2.2,1.08); sh.quadraticCurveTo(2.0,0.9,1.98,0.55);
       const ep=new THREE.ExtrudeGeometry(sh,{depth:0.028,bevelEnabled:false});
-      ep.rotateY(Math.PI/2); M.add(ep,carbon,sx*0.64,0,0); }
+      ep.rotateY(-Math.PI/2); M.add(ep,carbon,sx*0.64,0,0); }
     P.box(t.body,sx*0.645,1.01,2.32,0.034,0.09,0.62);
     for(let q=0;q<3;q++) M.box('#050506',sx*0.66,0.68+q*0.13,2.43,0.012,0.035,0.34);
     M.box(carbon,sx*0.075,0.88,2.34,0.025,0.28,0.06);
     M.box(carbon,sx*0.075,0.76,2.16,0.025,0.08,0.3);
     M.box('#30343a',sx*0.07,0.46,2.6,0.055,0.055,0.13);
     M.box('#050506',sx*0.07,0.46,2.67,0.04,0.04,0.02);
-    P.box(t.body,sx*0.5,0.82,-0.9,0.17,0.085,0.055);
-    M.box('#b8c4ce',sx*0.5,0.82,-0.93,0.15,0.062,0.006);
+    P.box(t.body,sx*0.49,0.81,-0.9,0.13,0.065,0.045);
+    M.box('#b8c4ce',sx*0.49,0.81,-0.925,0.11,0.048,0.006);
     M.box(carbon,sx*0.39,0.76,-0.88,0.15,0.018,0.02,sx*0.42);
     M.box(carbon,sx*0.2,0.68,-1.18,0.018,0.2,0.018);
   }
@@ -2316,7 +2389,7 @@ function buildCar(t,num){
     M.box(carbon,x*0.62,0.3,z-0.14,0.52,0.024,0.05,sg*0.28);
     M.box(carbon,x*0.62,0.3,z+0.14,0.52,0.024,0.05,-sg*0.28);
     M.box(carbon,x*0.58,0.52,z,0.46,0.022,0.045,sg*0.1);
-    M.box(carbon,sg*0.63,0.38,z,0.2,0.44,0.58);
+    M.box(carbon,sg*0.64,0.36,z,0.16,0.36,0.48);
     M.box('#050506',sg*0.72,0.42,z-(front?0.18:-0.18),0.035,0.28,0.2);
   }
 
@@ -2700,6 +2773,7 @@ function frame(now){
   for(const m of SKY_MATS) m.uniforms.time.value=now/1000;
   if(window.__crowdMats) for(const m of window.__crowdMats) m.userData.time.value=now/1000;
   if(window.__flagMat) window.__flagMat.userData.time.value=now/1000;
+  if(window.__grassMat&&window.__grassMat.userData.sh) window.__grassMat.userData.sh.uniforms.uTime.value=now/1000;
 
   // 자동 품질: 프레임이 무거우면 해상도를 단계적으로 낮추고, 여유가 있으면 되돌린다.
   if(QUALITY==='auto'&&rawDt>0&&rawDt<0.5){
@@ -2719,13 +2793,13 @@ function frame(now){
   let dd=state.th-camTh;
   while(dd>Math.PI)dd-=2*Math.PI;
   while(dd<-Math.PI)dd+=2*Math.PI;
-  camTh+=dd*Math.min(1,dt*(state.view===0?2.1:1.6));
+  camTh+=dd*Math.min(1,dt*(state.view===0?3.4:1.6));
   const cy=focusP.y;
   const sp=Math.min(1,Math.abs(state.v)/82);
   let lookTarget=null;
   if(state.view===0){
-    const bk=(mode==='drive'?42:37)+sp*9;
-    const up=15.5+sp*4;
+    const bk=(mode==='drive'?38:30)+sp*8;
+    const up=12.5+sp*3.5;
     const side=6.2;
     tmpV.set(
       state.x-Math.sin(camTh)*bk+Math.cos(camTh)*side,
@@ -2755,7 +2829,7 @@ function frame(now){
     camera.fov=Math.min(60,34*Math.max(1,1.5/camera.aspect));
   }
   if(camPos.lengthSq()===0) camPos.copy(tmpV);
-  const camRate=state.view===3?12:state.view===4?7:state.view===0?5.2:3.6;
+  const camRate=state.view===3?12:state.view===4?9:state.view===0?11:3.6;
   camPos.lerp(tmpV,Math.min(1,dt*camRate));
   if(camPos.distanceTo(tmpV)>(state.view===4?240:700)) camPos.copy(tmpV);
 
@@ -2770,7 +2844,7 @@ function frame(now){
     );
   }
   if(camLook.lengthSq()===0) camLook.copy(tmpV);
-  camLook.lerp(tmpV,Math.min(1,dt*(state.view===3?14:state.view===4?10:6.5)));
+  camLook.lerp(tmpV,Math.min(1,dt*(state.view===3?14:state.view===4?12:state.view===0?16:6.5)));
   {
     const nr=state.view===3?Math.min(10,Math.max(0.5,FC.dist*0.08)):state.view===4?2:state.view===0?3:10;
     if(camera.near!==nr){ camera.near=nr; postMat.uniforms.near.value=nr; }
@@ -2791,7 +2865,7 @@ function frame(now){
   postMat.uniforms.spd.value=state.view===0&&state.mini&&mode==='drive'?sp*sp*0.55:0;
   camera.updateProjectionMatrix();
   postMat.uniforms.focus.value=(state.view===2||state.view===3)?camera.position.distanceTo(camLook):camera.position.distanceTo(focusP);
-  postMat.uniforms.strength.value=state.view===0?0.92:state.view===4?0.78:state.view===1?1.08:state.view===2?0.68:0.98;
+  postMat.uniforms.strength.value=(state.view===0?0.92-0.38*sp:state.view===4?0.78:state.view===1?1.08:state.view===2?0.68:0.98);
   {
     _lv.copy(state.view===3?camLook:focusP).project(camera);
     postMat.uniforms.fy.value=state.view===2?0.5:Math.min(0.74,Math.max(0.26,_lv.y*0.5+0.5));
@@ -2820,9 +2894,11 @@ function frame(now){
   sun.position.copy(sun.target.position).addScaledVector(SUN,1200);
 
   const taaOn=QUALITY!=='low'&&taaRT[0];
+  const camMovePre=camera.position.distanceTo(_prevCamPos);
   if(taaOn){ const hj=HALTON[taaFrame%8]; taaFrame++;
-    camera.projectionMatrix.elements[8]+=(hj[0]-0.5)*2/Math.max(1,postMat.uniforms.res.value.x);
-    camera.projectionMatrix.elements[9]+=(hj[1]-0.5)*2/Math.max(1,postMat.uniforms.res.value.y);
+    const jAmp=1-Math.min(0.85,camMovePre*0.55);
+    camera.projectionMatrix.elements[8]+=(hj[0]-0.5)*2*jAmp/Math.max(1,postMat.uniforms.res.value.x);
+    camera.projectionMatrix.elements[9]+=(hj[1]-0.5)*2*jAmp/Math.max(1,postMat.uniforms.res.value.y);
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); }
   renderer.setRenderTarget(rt); renderer.render(scene,camera);
   if(state.night&&rt2){
@@ -2837,7 +2913,7 @@ function frame(now){
     taaMat.uniforms.tDepth.value=rt.depthTexture;
     taaMat.uniforms.invPV.value.copy(camera.matrixWorld).multiply(camera.projectionMatrixInverse);
     taaMat.uniforms.prevPV.value.copy(_prevPV);
-    taaMat.uniforms.blend.value=taaReset||camMove>2.2?0:(camMove>0.35?0.55:0.86);
+    taaMat.uniforms.blend.value=taaReset||camMove>2.2?0:(camMove>0.9?0.3:camMove>0.35?0.5:0.86);
     renderer.setRenderTarget(taaRT[taaCur]); renderer.render(taaScene,postCam);
     postMat.uniforms.tColor.value=taaRT[taaCur].texture;
     _prevPV.copy(_curPV); _prevCamPos.copy(camera.position); taaCur=1-taaCur; taaReset=false;
