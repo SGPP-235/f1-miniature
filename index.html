@@ -1776,9 +1776,13 @@ function monacoScenery(d,B,R){
     if(nearT<hw+4.5) continue;                       // 도로 침범 건물 제외
     let standHit=false;
     for(const sd of [140,880,2280,2620,3150]){ const si=Math.round(sd/d.ds)%N;
-      if(Math.hypot(cx0-d.X[si],cz0-d.Z[si])<52) standHit=true; }
+      if(Math.hypot(cx0-d.X[si],cz0-d.Z[si])<30) standHit=true; }
     if(standHit) continue;
-    if(Math.hypot(cx0-harbor[0],cz0-harbor[1])<175&&nearT>36) continue;
+    let tunHit=false;
+    for(let sd=1490;sd<1870;sd+=30){ const si=Math.round(sd/d.ds)%N;
+      if(Math.hypot(cx0-d.X[si],cz0-d.Z[si])<26) tunHit=true; }
+    if(tunHit) continue;
+    
     const sty=1+Math.floor(R()*5), gy=d.groundY(cx0,cz0), base=gy-28, top=gy+h, col=['#e8dcc4','#dfc9a8','#e6cfc0','#d9c6ae','#efe6d4','#e2d2b8','#d8bf9f','#e9d8c8','#f2ead8','#dcc7b0','#e4d3c2','#cfb89a','#e9e2d0','#d8c8b8','#e0cdb4','#f0e6da'][Math.floor(R()*16)];
     for(let k=0;k<pts.length;k++){
       const a=pts[k], b=pts[(k+1)%pts.length];
@@ -1854,8 +1858,29 @@ function monacoScenery(d,B,R){
     const mx=(a[0]+b[0])/2, mz=(a[1]+b[1])/2, len=Math.hypot(b[0]-a[0],b[1]-a[1]);
     if(len<2) continue;
     const rot=Math.atan2(b[0]-a[0],b[1]-a[1]), gy=d.groundY(mx,mz);
-    B.box('#3a3d42',mx,gy+0.1,mz,wid,0.2,len+wid*0.5,rot);
-    if(wid>=6.5) B.box('#e8e8e0',mx,gy+0.22,mz,0.2,0.04,len*0.9,rot);
+    B.box('#3a3d42',mx,gy-0.02,mz,wid,0.2,len+wid*0.5,rot);
+    if(wid>=6.5) B.box('#e8e8e0',mx,gy+0.1,mz,0.2,0.04,len*0.9,rot);
+  }
+  // 항구 요트 (부두 따라 정박)
+  for(let k=0;k<70;k++){
+    const lon=7.4238+R()*0.0052, lat=43.7332+R()*0.0026;
+    const [x,z]=d.ll(lon,lat);
+    let near=1e9; for(let i=0;i<N;i+=4) near=Math.min(near,Math.hypot(x-d.X[i],z-d.Z[i]));
+    if(near<30) continue;
+    const len=16+R()*34, rot=(R()<0.5?0.4:2.2)+(R()-0.5)*0.5;
+    B.box('#f4f6f7',x,1.2,z,4.4,1.6,len,rot);
+    B.box('#e8ecee',x,2.6,z,3.7,1.4,len*0.55,rot);
+    B.box('#2c3844',x,3.4,z,3.75,0.5,len*0.38,rot);
+    B.cyl('#cfd6da',x,7,z,0.08,9);
+  }
+  // 페어몬트: 헤어핀과 터널 입구 위에 걸친 호텔
+  { const q=at(1330,-34);
+    B.fx=2; B.box('#e6ddcb',q.x,q.y+13,q.z,86,26,34,q.rot+0.35); B.fx=0;
+    B.box('#b7a888',q.x,q.y+26.6,q.z,88,1.2,36,q.rot+0.35);
+    B.box('#2e9fc4',q.x,q.y+27.4,q.z,30,0.5,14,q.rot+0.35);
+    const q2=at(1560,-30);
+    B.fx=2; B.box('#ded2bc',q2.x,q2.y+11,q2.z,70,22,30,q2.rot); B.fx=0;
+    B.box('#b7a888',q2.x,q2.y+22.6,q2.z,72,1.2,32,q2.rot);
   }
   // 궁전 바위와 뒷산
   { const q=d.ll(7.4195,43.7315);
