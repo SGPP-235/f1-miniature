@@ -911,9 +911,24 @@ function grit(mat,amt){ const tD=LT('tex/concrete_d.jpg',1,1,true); mat.onBefore
     { vec3 bw=abs(vNw); bw=bw/(bw.x+bw.y+bw.z); vec3 dt=texture2D(tDet,vWp.zy/1.7).rgb*bw.x+texture2D(tDet,vWp.xz/1.7).rgb*bw.y+texture2D(tDet,vWp.xy/1.7).rgb*bw.z; diffuseColor.rgb*=mix(vec3(1.0),dt/vec3(0.25,0.235,0.16),0.6); }
     { float n1=fract(sin(dot(floor(vWp*5.0),vec3(12.9898,78.233,37.719)))*43758.5453); float n2=0.; float n3=fract(sin(dot(floor(vWp*vec3(0.15,1.2,0.15)),vec3(7.1,91.7,13.3)))*5311.7);
       diffuseColor.rgb*=1.0-${amt.toFixed(2)}*(n1*0.25);
-      if(vFx>0.5&&abs(vNw.y)<0.3){ float u=dot(vWp.xz,vec2(-vNw.z,vNw.x)); vec2 g=vec2(u/2.1,vWp.y/2.9); vec2 f=fract(g);
-        gWin=step(0.1,f.x)*step(f.x,0.9)*step(0.3,f.y)*step(f.y,0.82); float h=fract(sin(dot(floor(g),vec2(127.1,311.7)))*43758.5);
-        diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(0.03,0.06,0.09),vec3(0.22,0.36,0.46),h*0.6),gWin); }
+      if(vFx>0.5&&abs(vNw.y)<0.3){ float sty=floor(vFx+0.5);
+        float ww=sty<1.5?2.1:sty<2.5?2.9:sty<3.5?1.7:sty<4.5?3.6:2.4;
+        float wh2=sty<1.5?2.9:sty<2.5?3.2:sty<3.5?2.7:sty<4.5?3.4:3.0;
+        float u=dot(vWp.xz,vec2(-vNw.z,vNw.x)); vec2 g=vec2(u/ww,vWp.y/wh2); vec2 f=fract(g);
+        float h=fract(sin(dot(floor(g)+sty*17.0,vec2(127.1,311.7)))*43758.5);
+        gWin=step(0.12,f.x)*step(f.x,0.88)*step(0.32,f.y)*step(f.y,0.84);
+        vec3 glass=sty<1.5?mix(vec3(0.03,0.06,0.09),vec3(0.22,0.36,0.46),h*0.6)
+          :sty<2.5?mix(vec3(0.05,0.08,0.10),vec3(0.35,0.42,0.45),h*0.5)
+          :sty<3.5?mix(vec3(0.02,0.04,0.07),vec3(0.16,0.30,0.42),h*0.7)
+          :sty<4.5?mix(vec3(0.08,0.10,0.12),vec3(0.45,0.52,0.55),h*0.45)
+          :mix(vec3(0.04,0.07,0.08),vec3(0.28,0.38,0.34),h*0.55);
+        diffuseColor.rgb=mix(diffuseColor.rgb,glass,gWin);
+        float balc=step(f.y,0.10)*step(0.05,f.x)*step(f.x,0.95);
+        if(sty>1.5&&sty<3.5) diffuseColor.rgb*=1.0-balc*0.22;
+        float shut=step(0.88,f.x)*step(f.x,0.98)*step(0.32,f.y)*step(f.y,0.84);
+        if(sty>3.5) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.32,0.42,0.38),shut*0.8);
+        float band=step(f.y,0.045);
+        diffuseColor.rgb*=1.0-band*0.13; }
       { vec3 oc=uOccFocus-uOccCam; float ol=length(oc); vec3 od=oc/max(ol,0.001);
         float ot=dot(vWp-uOccCam,od);
         float perp=length(vWp-uOccCam-od*ot);
@@ -1764,11 +1779,11 @@ function monacoScenery(d,B,R){
       if(Math.hypot(cx0-d.X[si],cz0-d.Z[si])<52) standHit=true; }
     if(standHit) continue;
     if(Math.hypot(cx0-harbor[0],cz0-harbor[1])<175&&nearT>36) continue;
-    const gy=d.groundY(cx0,cz0), base=gy-28, top=gy+h, col=['#e8dcc4','#dfc9a8','#e6cfc0','#d9c6ae','#efe6d4','#e2d2b8','#d8bf9f','#e9d8c8','#f2ead8','#dcc7b0','#e4d3c2','#cfb89a','#e9e2d0','#d8c8b8','#e0cdb4','#f0e6da'][Math.floor(R()*16)];
+    const sty=1+Math.floor(R()*5), gy=d.groundY(cx0,cz0), base=gy-28, top=gy+h, col=['#e8dcc4','#dfc9a8','#e6cfc0','#d9c6ae','#efe6d4','#e2d2b8','#d8bf9f','#e9d8c8','#f2ead8','#dcc7b0','#e4d3c2','#cfb89a','#e9e2d0','#d8c8b8','#e0cdb4','#f0e6da'][Math.floor(R()*16)];
     for(let k=0;k<pts.length;k++){
       const a=pts[k], b=pts[(k+1)%pts.length];
-      pushTri([a[0],base,a[1]],[b[0],base,b[1]],[b[0],top,b[1]],col,1);
-      pushTri([a[0],base,a[1]],[b[0],top,b[1]],[a[0],top,a[1]],col,1);
+      pushTri([a[0],base,a[1]],[b[0],base,b[1]],[b[0],top,b[1]],col,sty);
+      pushTri([a[0],base,a[1]],[b[0],top,b[1]],[a[0],top,a[1]],col,sty);
     }
     for(let k=1;k<pts.length-1;k++)
       pushTri([pts[0][0],top,pts[0][1]],[pts[k+1][0],top,pts[k+1][1]],[pts[k][0],top,pts[k][1]],'#'+roofC.toString(16).padStart(6,'0'),0);

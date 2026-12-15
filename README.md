@@ -59,6 +59,8 @@ python3 -m http.server 8000
 - 스즈카 항공사진과 DEM: 일본 국토지리원(GSI) 지리원 타일
 - 바레인 위성사진: Sentinel-2 cloudless 2020 by EOX IT Services GmbH (CC BY 4.0, Copernicus Sentinel data 2020)
 - 바레인 보조 코스: Wikimedia Commons `Bahrain_International_Circuit--Grand_Prix_Layout.svg`
+- 모나코 위성사진: Esri World Imagery
+- 모나코 건물·일반 도로: © OpenStreetMap contributors (ODbL)
 - 텍스처와 모델: Poly Haven(CC0) 기반 재가공
 - 2026 차량 치수와 액티브 에어로, 스즈카 재포장·연석·파란 선 정보는 FIA와 Formula 1 공개 자료를 참고했습니다.
 - 트랙 광고 문구는 가상 브랜드입니다.
