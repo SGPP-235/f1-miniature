@@ -1,0 +1,34 @@
+# 모나코 주변 Esri World Imagery / OSM 타일 / Terrarium DEM 타일을 받아 한 장으로 이어 붙임
+# usage: python3 mc/tiles.py <esri|osm|dem> <zoom> <half_m> <outdir>
+import sys, os, math, json, io, urllib.request, concurrent.futures as cf
+from PIL import Image
+LON0, LAT0 = 7.425289446540881, 43.73714337106918
+kind, z, half, out = sys.argv[1], int(sys.argv[2]), float(sys.argv[3]), sys.argv[4]
+URL = {'esri': 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+       'osm': 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+       'dem': 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'}[kind]
+n = 2 ** z
+mx = lambda lon: (lon + 180) / 360 * n
+my = lambda lat: (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n
+dlon = half / (111320 * math.cos(math.radians(LAT0))); dlat = half / 110540
+x0, x1 = int(mx(LON0 - dlon)), int(mx(LON0 + dlon)); y0, y1 = int(my(LAT0 + dlat)), int(my(LAT0 - dlat))
+os.makedirs(out, exist_ok=True); td = os.path.join(out, f'{kind}{z}'); os.makedirs(td, exist_ok=True)
+def get(t):
+    x, y = t; f = os.path.join(td, f'{y}_{x}')
+    if os.path.exists(f) and os.path.getsize(f) > 100: return
+    for a in range(4):
+        try:
+            rq = urllib.request.Request(URL.format(z=z, x=x, y=y), headers={'User-Agent': 'tile-fetch/1.0'})
+            open(f, 'wb').write(urllib.request.urlopen(rq, timeout=40).read()); return
+        except Exception as e: err = e
+    print('fail', x, y, err)
+T = [(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)]
+with cf.ThreadPoolExecutor(6 if kind != 'osm' else 2) as ex: list(ex.map(get, T))
+W, H = (x1 - x0 + 1) * 256, (y1 - y0 + 1) * 256
+im = Image.new('RGB', (W, H))
+for x, y in T:
+    f = os.path.join(td, f'{y}_{x}')
+    if os.path.exists(f): im.paste(Image.open(f).convert('RGB'), ((x - x0) * 256, (y - y0) * 256))
+im.save(os.path.join(out, f'{kind}{z}.png'))
+json.dump({'z': z, 'x0': x0, 'y0': y0, 'W': W, 'H': H, 'n': n}, open(os.path.join(out, f'{kind}{z}.json'), 'w'))
+print(kind, z, W, H, len(T))

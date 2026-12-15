@@ -12,6 +12,7 @@
 - 삼각형 흡기구와 립·스플리터, 측면 냉각구, 카메라 포드, 프레임 있는 사이드포드 입구, 프로파일 엔드플레이트, 디퓨저 스트레이크
 - 빔 윙 없는 3단 리어 윙과 앞뒤 액티브 에어로, 회전·조향하는 바퀴, 컴파운드 색상 링
 - 2026 시즌 기준 팀 리버리(아우디 티타늄·카본·라바레드, 캐딜락 좌우 분할, 윌리엄스 흰 엔진커버 등)와 팀 워드마크, 카본 질감
+- 모나코 재제작: 실제 출발선과 실제 고저(출발 7.5 m, 카지노 44.6 m, 터널 6 m)에 맞춘 트랙, 항공사진과 지도에서 뽑은 건물 3,045채(벨 에포크, 리비에라, 발코니 아파트, 타워, 유리 커튼월, 궁전풍, 구시가 등 외벽 양식 8종과 망사르드·기와 지붕), 카지노 탑과 돔, 오텔 드 파리, 터널과 그 위 호텔 단지, 피트 빌딩, 가설 관중석, 요트 1,177척, 실제 지형과 항공사진 지면
 - 스즈카 입체 교차: 상판·난간·교대·현수막을 갖춘 다리와 아래 도로로 파낸 지형, 잔디 런오프 겹침 제거
 - 타이어 자국과 먼지, 재포장 구간, 닳은 흰 선, 주요 코너 출구의 파란 선, 스커트 있는 연석
 - 스즈카·바레인 공통 코너 표지, 대형 화면, TV 카메라 플랫폼, 타이어 스택과 텍프로 블록, 먼 산줄기와 구름
@@ -21,11 +22,11 @@
 
 ## 실행
 
-`index.html` 하나로 동작하는 정적 페이지입니다. Three.js 0.160은 importmap으로 jsdelivr에서 불러옵니다. `jp/*.json`을 fetch로 읽기 때문에 파일을 직접 열지 말고 정적 서버로 여세요.
+`index.html` 하나로 동작하는 정적 페이지입니다. Three.js 0.160은 importmap으로 jsdelivr에서 불러옵니다. `jp/*.json`, `mc/monaco.json`을 fetch로 읽기 때문에 파일을 직접 열지 말고 정적 서버로 여세요.
 
 ```
 python3 -m http.server 8000
-# http://localhost:8000/#bahrain 또는 #suzuka
+# http://localhost:8000/#bahrain, #suzuka, #monaco, #lasvegas
 ```
 
 ## 조작
@@ -48,9 +49,11 @@ python3 -m http.server 8000
 | `jp/bahrain.json`, `jp/suzuka.json` | 트랙별 지형(DEM), 고저, 나무·건물 배치 데이터 |
 | `jp/*.py` | 위성사진, DEM 내려받기와 분류, 데이터 생성 스크립트(중간 산출물 .npy와 큰 원본 png는 저장소에서 제외) |
 | `jp/race.json` | 2025 일본 GP 랩 데이터 |
+| `mc/monaco.json` | 모나코 지형(DEM), 먼 산, 부두, 건물 윤곽·높이·지붕 종류, 나무, 요트 배치, 출발선 기준 중심선과 고저 |
+| `mc/*.py` | 모나코 데이터 생성 스크립트: 타일 모자이크(`tiles.py`), 지도 색으로 건물 윤곽 벡터화(`vector.py`), 출발선 재정렬과 고저(`track.py`), 그림자 길이로 건물 높이 추정(`build_bld*.py`), 묶기(`build_data.py`) |
 | `work/` | 바레인 보조 코스 선형 추출(위키미디어 공용 SVG 기반) |
 | `logos/`, `models/`, `env.jpg` | 팀 로고, 바위·관목 모델, 환경 조명 |
-| `tools/` | Playwright 검사 스크립트(`npm install` 후 저장소 루트에서 `node tools/race.mjs` 등 실행) |
+| `tools/` | Playwright 검사 스크립트(`npm install` 후 저장소 루트에서 `node tools/race.mjs` 등 실행). `tools/view.mjs`는 후처리 없이 원하는 카메라 위치에서 바로 렌더해 보는 도구 |
 
 ## 데이터 출처
 
@@ -59,8 +62,9 @@ python3 -m http.server 8000
 - 스즈카 항공사진과 DEM: 일본 국토지리원(GSI) 지리원 타일
 - 바레인 위성사진: Sentinel-2 cloudless 2020 by EOX IT Services GmbH (CC BY 4.0, Copernicus Sentinel data 2020)
 - 바레인 보조 코스: Wikimedia Commons `Bahrain_International_Circuit--Grand_Prix_Layout.svg`
-- 모나코 위성사진: Esri World Imagery
-- 모나코 건물·일반 도로: © OpenStreetMap contributors (ODbL)
+- 모나코 항공사진(지면, 지붕, 먼 산): Esri World Imagery (Sources: Esri, Maxar, Earthstar Geographics, and the GIS User Community)
+- 모나코 건물 윤곽·일반 도로: © OpenStreetMap contributors (ODbL)
+- 모나코 지형 고도: Mapzen Terrain Tiles (AWS Open Data, Terrarium 형식)
 - 텍스처와 모델: Poly Haven(CC0) 기반 재가공
 - 2026 차량 치수와 액티브 에어로, 스즈카 재포장·연석·파란 선 정보는 FIA와 Formula 1 공개 자료를 참고했습니다.
 - 트랙 광고 문구는 가상 브랜드입니다.
