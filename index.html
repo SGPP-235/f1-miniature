@@ -1935,6 +1935,13 @@ function lasvegasScenery(d,B,R){
       }
     }
   }
+  // 축제 야경: 건물 옥상 네온 + 도로 조명
+  { const cols=['#ff2d95','#00e5ff','#ffd600','#7c4dff','#00ff9d','#ff6d00','#ff1744'];
+    for(const [lon,lat,h] of BLD){ if(h<14) continue; const [x,z]=d.ll(lon,lat);
+      LAMPS.push([x,z,90,'rgb(90,70,80)',d.groundY(x,z)+h+2,cols[Math.floor(R()*cols.length)],26]); }
+    for(const line of ROADLINES) for(const [lon,lat] of line){ const [x,z]=d.ll(lon,lat);
+      LAMPS.push([x,z,45,'rgb(80,72,58)',d.groundY(x,z)+9,'#ffd9a0',10]); }
+  }
   // 스피어 LED
   { const [sx,sz]=d.ll(-115.1614,36.1212);
     const led=new THREE.Mesh(new THREE.SphereGeometry(72,48,32),
@@ -3398,6 +3405,7 @@ function select(id){
   const go=()=>{
     if(current!==id) return;
     try{
+      if(id==='lasvegas') setNight(true);
       buildScene(id);
       buildCornerButtons(id);
       lastCorner='';
