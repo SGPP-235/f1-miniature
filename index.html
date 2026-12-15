@@ -2038,7 +2038,8 @@ float bn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(b
     { let cm=-1e9, x0=1e9,x1=-1e9,z0=1e9,z1=-1e9; for(const p of P){ x0=Math.min(x0,p[0]); x1=Math.max(x1,p[0]); z0=Math.min(z0,p[1]); z1=Math.max(z1,p[1]); }
       for(const i of TUNI){ if(d.X[i]<x0-7||d.X[i]>x1+7||d.Z[i]<z0-7||d.Z[i]>z1+7) continue; for(const f of [-6.5,0,6.5]) if(inPoly(P,d.X[i]+d.rx(i)*f,d.Z[i]+d.rz(i)*f)) cm=Math.max(cm,d.Y[i]+10.8); }
       if(cm>-1e8){ o.clip=tunClip; o.minTop=cm; } }
-    let skip=false; { const wx=WX(cxd), wz=WZ(czd), [dm,bi]=d.dist(wx,wz), lat=(wx-d.X[bi])*d.rx(bi)+(wz-d.Z[bi])*d.rz(bi), al=d.along(bi), p=T.pit; if(lat>4&&lat<42&&dm<44&&al>p.from-10&&al<p.to+5) skip=true; if(BH&&(dm<(lat>0?d.OR[bi]:d.OL[bi])+40||(lat>-15&&lat<140&&al>p.from-90&&al<p.to+90)||(d.auxNear&&d.auxNear(wx,wz)[0]<d.auxNear(wx,wz)[2]+14))) skip=true; }   // 피트 구역 안의 건물 자리는 비움
+    let skip=false; { const wx=WX(cxd), wz=WZ(czd), [dm,bi]=d.dist(wx,wz), lat=(wx-d.X[bi])*d.rx(bi)+(wz-d.Z[bi])*d.rz(bi), al=d.along(bi), p=T.pit; if(lat>4&&lat<42&&dm<44&&al>p.from-10&&al<p.to+5) skip=true; if(LV){ const [qx,qz]=d.ll(-115.16208,36.12137); if(Math.hypot(wx-qx,wz-qz)<86) skip=true; }   // 스피어 자리(구 아래에 묻히던 받침 건물)
+      if(BH&&(dm<(lat>0?d.OR[bi]:d.OL[bi])+40||(lat>-15&&lat<140&&al>p.from-90&&al<p.to+90)||(d.auxNear&&d.auxNear(wx,wz)[0]<d.auxNear(wx,wz)[2]+14))) skip=true; }   // 피트 구역 안의 건물 자리는 비움
     BINFO.push({b,P,o,cxd,czd,k,skip}); });
   /* ── 랜드마크 보정과 추가 건물(터널 위 호텔 단지, 피트 빌딩) ── */
   { const BB=BINFO.map(q=>{ let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9; for(const p of q.P){ x0=Math.min(x0,p[0]); x1=Math.max(x1,p[0]); z0=Math.min(z0,p[1]); z1=Math.max(z1,p[1]); } return [x0,x1,z0,z1]; });
@@ -2158,18 +2159,92 @@ float bn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(b
       const legs=new THREE.Group(); legs.position.set(x,y,z); const lg=new THREE.BoxGeometry(2.6,1,2.6); lg.translate(0,0.5,0);
       for(const sz of [-1,1]){ const L=new THREE.Mesh(lg,wm), len=Math.hypot(88,30); L.scale.y=len; L.position.set(-9,0,sz*30); L.rotation.x=sz*Math.atan2(30,88); L.castShadow=true; legs.add(L); } scene.add(legs);
       const rl=new THREE.Color(); ANIM.push(dt=>{ wg.rotation.x+=dt*0.006; const t=performance.now()/1000; cm.emissiveIntensity=state.night?0.9:0; if(state.night){ rl.setHSL((t*0.05)%1,0.9,0.55); wm.emissive=rl; wm.emissiveIntensity=0.35; } else wm.emissiveIntensity=0; }); }
-    // 스피어(실제 위치, 지름 157 m, 높이 112 m)
-    { const [sx,sz]=LL(-115.16208,36.12137), R1=78.5;
-      const led=new THREE.Mesh(new THREE.SphereGeometry(R1,64,40),new THREE.ShaderMaterial({uniforms:{uT:{value:0}},
-        vertexShader:'varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-        fragmentShader:`varying vec3 vP; uniform float uT;
-          void main(){ float h=vP.y/78.5*0.5+0.5; float a=atan(vP.z,vP.x);
-            vec3 c1=vec3(0.1,0.3,1.0), c2=vec3(1.0,0.2,0.8), c3=vec3(1.0,0.6,0.1);
-            vec3 col=mix(c1,c2,smoothstep(0.2,0.7,h+0.25*sin(a*3.0+uT*0.7)));
-            col=mix(col,c3,smoothstep(0.75,1.0,h+0.2*sin(uT*0.5)));
-            float dots=0.75+0.25*sin(vP.x*2.2)*sin(vP.y*2.2)*sin(vP.z*2.2);
-            gl_FragColor=vec4(col*dots*1.6,1.0); }`}));
-      led.position.set(sx,G(sx,sz)+33.5,sz); scene.add(led); ANIM.push(dt=>{ led.material.uniforms.uT.value+=dt; }); }
+    // 스피어(실제 위치, 지름 157 m, 높이 112 m): 실제 LED 화면처럼 점 격자로 빛나고 F1 장면이 돌아감
+    { const [sx,sz]=LL(-115.16208,36.12137), R1=78.5, CW=1024, CH=512, TW=342, CY=205;
+      const mk=(w,h)=>{ const c=document.createElement('canvas'); c.width=w; c.height=h; return [c,c.getContext('2d')]; };
+      let capC='#000'; const [cv,cx]=mk(CW,CH), [fc,g]=mk(TW,CH), [tc,t2]=mk(TW,CH);
+      const tex=new THREE.CanvasTexture(cv); tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=8;
+      const FNT=(s,w='900',it=true)=>{ g.font=(it?'italic ':'')+w+' '+s+'px "Arial Black", Arial, Helvetica, sans-serif'; };
+      const hex=c=>{ try{ return '#'+new THREE.Color(c).getHexString(); }catch(e){ return '#888'; } };
+      const RPx=()=>window.__RP, ordr=()=>{ const R=RPx(); return R&&R.cars&&R.cars.length?(R.order||R.cars):null; };
+      const lapInfo=()=>{ const R=RPx(), o=ordr(); if(!o||!R.race) return null; const L=R.race.laps||50, ld=o[0]; return {L,lap:Math.min(L,(ld.k||0)+1),fin:!!ld.done,lt:R.dur/L,o}; };
+      const bg=(a='#05070d',b='#121a33')=>{ const q=g.createLinearGradient(0,0,0,CH); q.addColorStop(0,b); q.addColorStop(0.55,a); q.addColorStop(1,'#000'); capC=b; g.fillStyle=q; g.fillRect(-30,0,TW+60,CH); };
+      const streaks=(t,col,n=26,sp=420)=>{ g.strokeStyle=col; for(let k=0;k<n;k++){ const y=60+((k*97)%270), L=40+(k*53)%120, x=((k*211+t*sp*(0.6+(k%5)*0.2))%(TW+L*2))-L; g.globalAlpha=0.25+(k%4)*0.12; g.lineWidth=1+(k%3); g.beginPath(); g.moveTo(x,y); g.lineTo(x+L,y); g.stroke(); } g.globalAlpha=1; };
+      const txt=(s,x,y,col,al='center')=>{ g.fillStyle=col; g.textAlign=al; g.textBaseline='middle'; g.fillText(s,x,y); };
+      // 장면 1: 실시간 순위표(다시보기 순서, 팀 색, 앞차와의 간격)
+      const sLeader=t=>{ bg('#04060c','#0d1430'); const I=lapInfo(); if(!I) return sTitle(t);
+        g.fillStyle='#e10600'; g.beginPath(); g.moveTo(22,74); g.lineTo(TW-10,74); g.lineTo(TW-24,112); g.lineTo(8,112); g.fill();
+        FNT(24); txt(I.fin?'FINAL':'LAP '+I.lap+' / '+I.L,30,94,'#fff','left'); FNT(13,'700',false); txt('LAS VEGAS',TW-36,94,'#ffd7d4','right');
+        for(let i=0;i<8&&i<I.o.length;i++){ const c=I.o[i], y=120+i*25, sl=Math.max(0,1-(t*2.6-i*0.22))*TW*1.1;
+          g.save(); g.translate(sl,0); g.fillStyle=i%2?'#151b2e':'#1c2440'; g.fillRect(14,y,TW-34,23);
+          g.fillStyle='#fff'; g.fillRect(14,y,30,23); FNT(17); txt(String(i+1),29,y+12,'#0a0a0a');
+          g.fillStyle=hex(c.col); g.fillRect(48,y+3,7,17); FNT(19); txt(c.code,62,y+12,'#fff','left');
+          let gp=''; if(i===0) gp=c.done?'WINNER':'LEADER'; else if(c.done) gp='FIN'; else if(c.pit) gp='PIT'; else { const s=(I.o[0].prog-c.prog)*I.lt; gp=s>I.lt?'+'+Math.floor(s/I.lt)+' LAP':'+'+s.toFixed(1); }
+          FNT(15,'700',false); txt(gp,TW-28,y+12,gp==='PIT'?'#ffd600':(i===0?'#7dff9a':'#dfe6ff'),'right'); g.restore(); } };
+      // 장면 2: 출발 신호(빨간 불 다섯 개가 차례로 켜졌다가 모두 꺼짐)
+      const sLights=t=>{ bg('#020203','#0a0a10'); const on=Math.min(5,Math.floor((t-0.5)/0.75)+1), out=t>4.7;
+        for(let k=0;k<5;k++){ const x=TW/2+(k-2)*58; g.fillStyle='#16171a'; g.fillRect(x-24,96,48,150); g.fillStyle='#000'; g.fillRect(x-20,100,40,142);
+          for(const yy of [140,198]){ const lit=!out&&t>0.5&&k<on; g.fillStyle=lit?'#ff1a10':'#250605'; g.beginPath(); g.arc(x,yy,17,0,7); g.fill(); if(lit){ g.fillStyle='rgba(255,210,190,0.9)'; g.beginPath(); g.arc(x-5,yy-5,5,0,7); g.fill(); } } }
+        if(out){ const a=Math.min(1,(t-4.7)*4); g.globalAlpha=a; FNT(46); txt('LIGHTS OUT',TW/2,292,(Math.floor(t*6)%2)?'#fff':'#ffd600'); g.globalAlpha=1; } };
+      // 장면 3: 추적 중인 드라이버(팀 색 사선, 순위, 실시간 속도)
+      const sDriver=t=>{ const I=lapInfo(), R=RPx(); if(!I) return sTyre(t); const c=I.o.find(q=>q.code===R.follow)||I.o[0], p=I.o.indexOf(c)+1, col=hex(c.col);
+        bg('#05070d','#0c1020'); streaks(t,col);
+        g.fillStyle=col; g.beginPath(); g.moveTo(0,70); g.lineTo(TW*0.62,70); g.lineTo(TW*0.42,330); g.lineTo(0,330); g.fill();
+        g.fillStyle='rgba(0,0,0,0.25)'; g.fillRect(0,70,TW*0.6,10);
+        FNT(110); txt('P'+p,TW*0.27,175,'#fff'); FNT(52); txt(c.code,TW*0.74,140,'#fff');
+        FNT(14,'700',false); txt((c.name||'').toUpperCase(),TW*0.74,178,'#c9d2ff');
+        const v=c.done?0:Math.round((c.v||0)*3.6*DISP); FNT(40); txt(String(v),TW*0.72,240,'#ffd600','right'); FNT(14,'700',false); txt('KM/H',TW*0.74,248,'#ffd600','left');
+        FNT(16,'700',false); txt(c.pit?'IN PIT':(c.done?'FINISHED':'LAP '+Math.min(I.L,(c.k||0)+1)),TW*0.74,292,'#fff'); };
+      // 장면 4: 돌아가는 거대한 타이어(소프트, 미디엄, 하드 색이 바뀜)
+      const sTyre=t=>{ bg('#000','#07070a'); const cmp=[['#e10600','SOFT'],['#ffd600','MEDIUM'],['#f2f2f2','HARD']][Math.floor(t/2.7)%3], x=TW/2, y=CY, a=t*5;
+        g.strokeStyle='rgba(255,255,255,0.08)'; for(let k=0;k<40;k++){ const q=k/40*Math.PI*2; g.lineWidth=2; g.beginPath(); g.moveTo(x+Math.cos(q)*140,y+Math.sin(q)*140); g.lineTo(x+Math.cos(q)*260,y+Math.sin(q)*260); g.stroke(); }
+        g.fillStyle='#121212'; g.beginPath(); g.arc(x,y,128,0,7); g.fill();
+        g.strokeStyle='#050505'; g.lineWidth=6; for(let k=0;k<36;k++){ const q=a+k/36*Math.PI*2; g.beginPath(); g.moveTo(x+Math.cos(q)*114,y+Math.sin(q)*114); g.lineTo(x+Math.cos(q+0.05)*128,y+Math.sin(q+0.05)*128); g.stroke(); }
+        g.fillStyle='#1d1d1f'; g.beginPath(); g.arc(x,y,112,0,7); g.fill();
+        g.strokeStyle=cmp[0]; g.lineWidth=9; g.beginPath(); g.arc(x,y,96,0,7); g.stroke();
+        FNT(17,'900',false); g.fillStyle='#e8e8e8'; g.textAlign='center'; g.textBaseline='middle'; for(const o of [0,Math.PI]){ const s=cmp[1]; for(let i=0;i<s.length;i++){ const q=a*0.4+o+(i-(s.length-1)/2)*0.17; g.save(); g.translate(x+Math.cos(q)*80,y+Math.sin(q)*80); g.rotate(q+Math.PI/2); g.fillText(s[i],0,0); g.restore(); } }
+        g.fillStyle='#2b2d31'; g.beginPath(); g.arc(x,y,66,0,7); g.fill(); g.fillStyle='#0b0c0e'; for(let k=0;k<10;k++){ const q=a*1.3+k/10*Math.PI*2; g.beginPath(); g.moveTo(x+Math.cos(q)*14,y+Math.sin(q)*14); g.lineTo(x+Math.cos(q+0.16)*62,y+Math.sin(q+0.16)*62); g.lineTo(x+Math.cos(q+0.42)*62,y+Math.sin(q+0.42)*62); g.fill(); }
+        g.fillStyle=cmp[0]; g.beginPath(); g.arc(x,y,13,0,7); g.fill();
+        FNT(22); txt(cmp[1]+' COMPOUND',x,y-152,cmp[0]); };
+      // 장면 5: 펄럭이는 체커기(경기가 끝났으면 우승자)
+      const sFlag=t=>{ bg('#02030a','#0a0f22'); const nx=14, ny=8, x0=26, y0=86, cw=(TW-52)/nx, ch=200/ny, P=(i,j)=>{ const w=Math.sin(i*0.55-t*4.2+j*0.18)*(4+i*0.9); return [x0+i*cw, y0+j*ch+w]; };
+        for(let i=0;i<nx;i++) for(let j=0;j<ny;j++){ const a=P(i,j), b=P(i+1,j), c=P(i+1,j+1), e=P(i,j+1), sh=0.72+0.28*Math.cos(i*0.55-t*4.2+j*0.18), v=((i+j)%2?235:18)*sh+((i+j)%2?0:10);
+          g.fillStyle='rgb('+v+','+v+','+v+')'; g.beginPath(); g.moveTo(a[0],a[1]); g.lineTo(b[0],b[1]); g.lineTo(c[0],c[1]); g.lineTo(e[0],e[1]); g.closePath(); g.fill(); }
+        g.fillStyle='#9aa0a8'; g.fillRect(x0-8,70,6,250);
+        const I=lapInfo(); FNT(26); if(I&&I.fin) txt('WINNER  '+I.o[0].code,TW/2,312,'#ffd600'); else txt('LAS VEGAS GRAND PRIX',TW/2,312,'#fff'); };
+      // 장면 6: 두리번거리다 깜빡이는 거대한 눈(스피어의 대표 장면)
+      const sEye=t=>{ const q=g.createRadialGradient(TW/2-30,CY-40,20,TW/2,CY,260); q.addColorStop(0,'#ffffff'); q.addColorStop(0.6,'#e9e4e0'); q.addColorStop(1,'#b9aaa4'); capC='#cbbfba'; g.fillStyle=q; g.fillRect(-30,0,TW+60,CH);
+        g.strokeStyle='rgba(200,40,40,0.25)'; g.lineWidth=1.5; for(let k=0;k<14;k++){ const a=k/14*Math.PI*2; g.beginPath(); g.moveTo(TW/2+Math.cos(a)*230,CY+Math.sin(a)*230); g.quadraticCurveTo(TW/2+Math.cos(a+0.2)*170,CY+Math.sin(a+0.2)*170,TW/2+Math.cos(a-0.1)*120,CY+Math.sin(a-0.1)*120); g.stroke(); }
+        const lx=TW/2+Math.sin(t*0.9)*70+Math.sin(t*2.3)*12, ly=CY+Math.sin(t*0.7+1)*28;
+        const ir=g.createRadialGradient(lx,ly,8,lx,ly,64); ir.addColorStop(0,'#0c2c2a'); ir.addColorStop(0.35,'#1b7f8c'); ir.addColorStop(0.8,'#2a5fa8'); ir.addColorStop(1,'#0b1b3a'); g.fillStyle=ir; g.beginPath(); g.arc(lx,ly,64,0,7); g.fill();
+        g.fillStyle='#030303'; g.beginPath(); g.arc(lx,ly,24+4*Math.sin(t*1.7),0,7); g.fill(); g.fillStyle='rgba(255,255,255,0.92)'; g.beginPath(); g.arc(lx-20,ly-22,11,0,7); g.fill();
+        const bl=t%4.2>3.9?Math.sin((t%4.2-3.9)/0.3*Math.PI):0; if(bl>0){ g.fillStyle='#c98f78'; g.fillRect(0,0,TW,CY*bl*1.6); g.fillRect(0,CH-(CH-CY)*bl*1.05-180*bl,TW,CH); } };
+      // 장면 7: 네온 타이틀(직접 주행 모드에서도 나옴)
+      const sTitle=t=>{ bg('#06020c','#1a0830'); for(let k=0;k<60;k++){ const x=(k*73)%TW, y=40+(k*131)%300, a=0.4+0.6*Math.max(0,Math.sin(t*3+k)); g.fillStyle='rgba(255,255,255,'+a.toFixed(2)+')'; g.fillRect(x,y,2,2); }
+        g.shadowColor='#ff2d95'; g.shadowBlur=18; FNT(48); txt('LAS VEGAS',TW/2,150,'#ff6fb8'); g.shadowColor='#00e5ff'; FNT(30); txt('GRAND PRIX',TW/2,204,'#9ff6ff'); g.shadowBlur=0;
+        const I=lapInfo(); FNT(18,'700',false); txt(I?(I.fin?'CHEQUERED FLAG':'LAP '+I.lap+' / '+I.L):'NIGHT RACE · STRIP CIRCUIT',TW/2,262,'#ffd600');
+        g.strokeStyle='#e10600'; g.lineWidth=5; g.beginPath(); g.moveTo(70,286); g.lineTo(TW-70,286); g.stroke(); };
+      const SC=[[sLeader,9],[sLights,7],[sDriver,8],[sTyre,8],[sFlag,7],[sEye,9],[sTitle,7]], TOT=SC.reduce((a,b)=>a+b[1],0);
+      const draw=T=>{ let r=((T%TOT)+TOT)%TOT, k=0; while(r>=SC[k][1]){ r-=SC[k][1]; k++; } g.setTransform(1,0,0,1,0,0); g.globalAlpha=1; g.shadowBlur=0; g.fillStyle='#000'; g.fillRect(0,0,TW,CH); g.setTransform(0.9,0,0,0.8,TW*0.05,62); SC[k][0](r); g.setTransform(1,0,0,1,0,0); { const q=g.createLinearGradient(0,0,0,70); q.addColorStop(0,'#000'); q.addColorStop(1,capC); g.fillStyle=q; g.fillRect(0,0,TW,64); }
+        if(r<0.4){ const w=r/0.4*TW; g.fillStyle='#000'; g.fillRect(w,0,TW-w,CH); g.fillStyle='#fff'; g.fillRect(w-3,60,4,272); }
+        // 구면에서 글자가 납작해지지 않게 위도별로 가로를 늘려 옮김
+        t2.fillStyle='#000'; t2.fillRect(0,0,TW,CH); for(let y=40;y<340;y++){ const lat=(0.5-(y+0.5)/CH)*Math.PI, w=TW*Math.max(0.6,Math.sqrt(Math.cos(lat))); t2.drawImage(fc,(TW-w)/2,y,w,1,0,y,TW,1); }
+        for(let k2=0;k2<3;k2++) cx.drawImage(tc,Math.floor(k2*CW/3),0,Math.ceil(CW/3)+1,CH); tex.needsUpdate=true; };
+      const led=new THREE.Mesh(new THREE.SphereGeometry(R1,96,64),new THREE.ShaderMaterial({uniforms:{tS:{value:tex},uN:NIGHT_U,uRes:{value:new THREE.Vector2(CW,CH)}},
+        vertexShader:'varying vec2 vU; varying vec3 vN; varying vec3 vW; void main(){ vU=uv; vN=normalize(mat3(modelMatrix)*normal); vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
+        fragmentShader:`varying vec2 vU; varying vec3 vN; varying vec3 vW; uniform sampler2D tS; uniform float uN; uniform vec2 uRes;
+          void main(){ vec2 gp=vU*uRes; vec2 f=fract(gp)-0.5; vec2 fw=fwidth(gp); float px=max(fw.x,fw.y);
+            float pk=smoothstep(0.5,0.26,length(f)); float msk=mix(pk,0.62,smoothstep(0.28,0.85,px));
+            vec3 cl=texture2D(tS,vU).rgb, cn=texture2D(tS,(floor(gp)+0.5)/uRes).rgb; vec3 c=mix(cn,cl,smoothstep(0.15,0.6,px));
+            vec3 V=normalize(cameraPosition-vW); float fr=pow(1.0-max(dot(V,normalize(vN)),0.0),3.0);
+            vec3 base=vec3(0.018,0.02,0.026)+fr*mix(vec3(0.30,0.36,0.44),vec3(0.02,0.02,0.04),uN)+max(normalize(vN).y,0.0)*mix(0.05,0.0,uN);
+            vec3 e=c*msk*mix(1.75,2.6,uN);
+            gl_FragColor=vec4(base*(1.0-0.6*msk*min(1.0,dot(c,vec3(0.33))*3.0))+e,1.0); }`}));
+      let bi=0,bd=1e18; for(let i=0;i<d.N;i++){ const q=(d.X[i]-sx)**2+(d.Z[i]-sz)**2; if(q<bd){ bd=q; bi=i; } }
+      led.rotation.y=Math.atan2(d.X[bi]-sx,d.Z[bi]-sz)+Math.PI/6;   // 세 장의 화면 중 하나가 가장 가까운 트랙을 정면으로 봄
+      led.position.set(sx,G(sx,sz)+33.5,sz); scene.add(led);
+      let T0=0, acc=1; draw(0); window.__sphere=T=>{ T0=T; draw(T); return cv.toDataURL('image/jpeg',0.9); }; window.__sphere.pos=[led.position.x,led.position.y,led.position.z,led.rotation.y];
+      ANIM.push(dt=>{ T0+=dt; acc+=dt; if(acc<1/12) return; acc=0; const p=led.position.clone().project(camera); if(Math.abs(p.x)>3||Math.abs(p.y)>3||p.z>1) return; draw(T0); }); }
     // 네온: 높은 건물 옥상 조명
     { const cols=['#ff2d95','#00e5ff','#ffd600','#7c4dff','#00ff9d','#ff6d00','#ff1744'], Rn=rng(4242); for(const q of BINFO){ if(!q.res||q.o.h<40) continue; let cx=0,cz=0; for(const p of q.P){ cx+=p[0]; cz+=p[1]; } cx/=q.P.length; cz/=q.P.length; LAMPS.push([cx,cz,90,'rgb(90,70,80)',q.res.top+2,cols[Math.floor(Rn()*cols.length)],26]); } }
     standArc(d,B,Math.round(300/d.ds),220,-1,14,R,false); standArc(d,B,Math.round(4200/d.ds),260,1,14,R,false);
