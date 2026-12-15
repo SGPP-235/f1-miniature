@@ -14,6 +14,7 @@
 - 2026 시즌 기준 팀 리버리(아우디 티타늄·카본·라바레드, 캐딜락 좌우 분할, 윌리엄스 흰 엔진커버 등)와 팀 워드마크, 카본 질감
 - 모나코 재제작: 실제 출발선과 실제 고저(출발 7.5 m, 카지노 44.6 m, 터널 6 m)에 맞춘 트랙, 항공사진과 지도에서 뽑은 건물 3,045채(벨 에포크, 리비에라, 발코니 아파트, 타워, 유리 커튼월, 궁전풍, 구시가 등 외벽 양식 8종과 망사르드·기와 지붕), 카지노 탑과 돔, 오텔 드 파리, 터널과 그 위 호텔 단지, 피트 빌딩, 가설 관중석, 요트 1,177척, 실제 지형과 항공사진 지면
 - 라스베이거스 재제작: 항공사진과 지도에서 뽑은 건물 1,746채(지도 높이 자료 반영, 호텔 타워·유리 커튼월·카지노 포디엄·주택가 기와지붕), 실제 고도 지형, 벨라지오 호수와 움직이는 분수, 파리 에펠탑과 기구 간판, 하이롤러 관람차, 실제 위치·크기로 옮긴 스피어, 야자수와 나무, 옥상 네온
+- 바레인 주변: 고해상도 항공사진 3단계로 지면 교체, 지도 그림에서 뽑은 실제 건물 221채(공용 건물 엔진)와 항공사진 나무·야자수 6,810그루로 옛 위성 분류 상자를 대체
 - 스즈카 입체 교차: 상판·난간·교대·현수막을 갖춘 다리와 아래 도로로 파낸 지형, 잔디 런오프 겹침 제거
 - 타이어 자국과 먼지, 재포장 구간, 닳은 흰 선, 주요 코너 출구의 파란 선, 스커트 있는 연석
 - 스즈카·바레인 공통 코너 표지, 대형 화면, TV 카메라 플랫폼, 타이어 스택과 텍프로 블록, 먼 산줄기와 구름
@@ -51,6 +52,7 @@ python3 -m http.server 8000
 | `jp/*.py` | 위성사진, DEM 내려받기와 분류, 데이터 생성 스크립트(중간 산출물 .npy와 큰 원본 png는 저장소에서 제외) |
 | `jp/race.json` | 2025 일본 GP 랩 데이터 |
 | `lv/lasvegas.json`, `lv/*.py` | 라스베이거스 데이터와 생성 스크립트(모나코와 같은 방식, `lv/landmarks.json`은 주요 호텔 높이) |
+| `bh/*.py` | 바레인 항공사진·지도 타일과 건물·나무 자료 생성 스크립트(결과는 `jp/bahrain.json`의 `city` 항목과 `tex/bh_*.jpg`) |
 | `mc/monaco.json` | 모나코 지형(DEM), 먼 산, 부두, 건물 윤곽·높이·지붕 종류, 나무, 요트 배치, 출발선 기준 중심선과 고저 |
 | `mc/*.py` | 모나코 데이터 생성 스크립트: 타일 모자이크(`tiles.py`), 지도 색으로 건물 윤곽 벡터화(`vector.py`), 출발선 재정렬과 고저(`track.py`), 그림자 길이로 건물 높이 추정(`build_bld*.py`), 묶기(`build_data.py`) |
 | `work/` | 바레인 보조 코스 선형 추출(위키미디어 공용 SVG 기반) |
@@ -62,7 +64,7 @@ python3 -m http.server 8000
 - 서킷 중심선: bacinger/f1-circuits GeoJSON
 - 랩 데이터: TracingInsights 2025
 - 스즈카 항공사진과 DEM: 일본 국토지리원(GSI) 지리원 타일
-- 바레인 위성사진: Sentinel-2 cloudless 2020 by EOX IT Services GmbH (CC BY 4.0, Copernicus Sentinel data 2020)
+- 바레인 위성사진: Sentinel-2 cloudless 2020 by EOX IT Services GmbH (CC BY 4.0, Copernicus Sentinel data 2020), 항공사진: Esri World Imagery, 건물 윤곽: © OpenStreetMap contributors (ODbL)
 - 바레인 보조 코스: Wikimedia Commons `Bahrain_International_Circuit--Grand_Prix_Layout.svg`
 - 모나코 항공사진(지면, 지붕, 먼 산): Esri World Imagery (Sources: Esri, Maxar, Earthstar Geographics, and the GIS User Community)
 - 모나코 건물 윤곽·일반 도로: © OpenStreetMap contributors (ODbL)
