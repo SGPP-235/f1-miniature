@@ -1981,11 +1981,12 @@ float sn2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(
     else if(o.roofCol){ CW.set(o.roofCol); cap(P,top-0.45,PLAIN); } else { cap(P,top-0.45,ROOF); }
     return {top,eave,gmin,gmax,nf,fh}; };
   const bmat=new THREE.MeshStandardMaterial({roughness:0.86,metalness:0,envMapIntensity:0.75,side:THREE.DoubleSide,transparent:true}); bmat.forceSinglePass=true;
-  bmat.onBeforeCompile=sh=>{ Object.assign(sh.uniforms,U,{tFac:{value:FAC.col},tMsk:{value:FAC.msk},uNight:NIGHT_U,uOccCam:OCC.cam,uOccFocus:OCC.focus});
+  const LOGO_B=LV?new THREE.Vector4(297,789,60,80):new THREE.Vector4(1e9,1e9,1,1);
+  bmat.onBeforeCompile=sh=>{ Object.assign(sh.uniforms,U,{tFac:{value:FAC.col},tMsk:{value:FAC.msk},uNight:NIGHT_U,uLogo:{value:LOGO_B},uOccCam:OCC.cam,uOccFocus:OCC.focus});
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec2 fuv; attribute vec4 fa; attribute vec3 tint; attribute vec3 acc; varying vec2 vFuv; varying vec4 vFa; varying vec3 vTint; varying vec3 vAcc; varying vec3 vWp; varying vec3 vNw;')
       .replace('#include <begin_vertex>','#include <begin_vertex>\nvWp=(modelMatrix*vec4(transformed,1.0)).xyz; vNw=normalize(mat3(modelMatrix)*normal); vFuv=fuv; vFa=fa; vTint=tint; vAcc=acc;');
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
-precision highp sampler2DArray; uniform sampler2DArray tFac; uniform sampler2DArray tMsk; uniform float uNight; uniform vec3 uOccCam; uniform vec3 uOccFocus;
+precision highp sampler2DArray; uniform sampler2DArray tFac; uniform sampler2DArray tMsk; uniform float uNight; uniform vec4 uLogo; uniform vec3 uOccCam; uniform vec3 uOccFocus;
 varying vec2 vFuv; varying vec4 vFa; varying vec3 vTint; varying vec3 vAcc; varying vec3 vWp; varying vec3 vNw; float gGl=0.; vec3 gEm=vec3(0.);
 float bh(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float bn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(bh(i),bh(i+vec2(1,0)),f.x),mix(bh(i+vec2(0,1)),bh(i+vec2(1,1)),f.x),f.y); }
@@ -1999,6 +2000,7 @@ float bn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(b
       col*=0.92+0.14*bn(vWp.xz*0.3+vWp.y*0.17); gEm=vec3(1.,0.74,0.42)*gGl*step(0.58,cell)*uNight*(0.8+cell); diffuseColor.rgb=col; }
     else if(st<8.5){ vec3 c=mcSat(vWp.xz)*0.92; float sl=1.-abs(vNw.y);
       if(sl>0.04){ vec2 hd=normalize(vNw.xz+vec2(1e-5)); float s=dot(vWp.xz,vec2(-hd.y,hd.x)); float fw=fwidth(s)*4.5; c*=mix(1.,0.84+0.3*(0.5+0.5*sin(s*22.)),clamp(1.-fw,0.,1.)); }
+      { vec2 lq=abs(vWp.xz-uLogo.xy)/uLogo.zw; if(uNight>0.01&&max(lq.x,lq.y)<1.0){ float rr=smoothstep(0.05,0.22,c.r-max(c.g,c.b)); gEm=vec3(1.0,0.1,0.06)*rr*3.2*uNight; c=mix(c,vec3(1.0,0.2,0.12),rr*uNight*0.5); } }   // 피트 건물 지붕의 F1 로고(항공사진의 붉은 선)는 밤에 빛남
       diffuseColor.rgb=c; }
     else { diffuseColor.rgb=vTint*(0.9+0.2*bn(vWp.xz*1.3+vWp.y*0.9)); }
     { vec3 oc=uOccFocus-uOccCam; float ol=length(oc); vec3 od=oc/max(ol,0.001); float ot=dot(vWp-uOccCam,od); float perp=length(vWp-uOccCam-od*ot);
@@ -2162,7 +2164,7 @@ float bn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(b
     // 스피어(실제 위치, 지름 157 m, 높이 112 m): 실제 LED 화면처럼 점 격자로 빛나고 F1 장면이 돌아감
     { const [sx,sz]=LL(-115.16208,36.12137), R1=78.5, CW=1024, CH=512, TW=342, CY=205;
       const mk=(w,h)=>{ const c=document.createElement('canvas'); c.width=w; c.height=h; return [c,c.getContext('2d')]; };
-      let capC='#000'; const [cv,cx]=mk(CW,CH), [fc,g]=mk(TW,CH), [tc,t2]=mk(TW,CH);
+      let capC='#000'; const AVG=new THREE.Color(0.3,0.3,0.5), [ac,acx]=mk(6,4); const [cv,cx]=mk(CW,CH), [fc,g]=mk(TW,CH), [tc,t2]=mk(TW,CH);
       const tex=new THREE.CanvasTexture(cv); tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=8;
       const FNT=(s,w='900',it=true)=>{ g.font=(it?'italic ':'')+w+' '+s+'px "Arial Black", Arial, Helvetica, sans-serif'; };
       const hex=c=>{ try{ return '#'+new THREE.Color(c).getHexString(); }catch(e){ return '#888'; } };
@@ -2212,37 +2214,70 @@ float bn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(b
           g.fillStyle='rgb('+v+','+v+','+v+')'; g.beginPath(); g.moveTo(a[0],a[1]); g.lineTo(b[0],b[1]); g.lineTo(c[0],c[1]); g.lineTo(e[0],e[1]); g.closePath(); g.fill(); }
         g.fillStyle='#9aa0a8'; g.fillRect(x0-8,70,6,250);
         const I=lapInfo(); FNT(26); if(I&&I.fin) txt('WINNER  '+I.o[0].code,TW/2,312,'#ffd600'); else txt('LAS VEGAS GRAND PRIX',TW/2,312,'#fff'); };
-      // 장면 6: 두리번거리다 깜빡이는 거대한 눈(스피어의 대표 장면)
-      const sEye=t=>{ const q=g.createRadialGradient(TW/2-30,CY-40,20,TW/2,CY,260); q.addColorStop(0,'#ffffff'); q.addColorStop(0.6,'#e9e4e0'); q.addColorStop(1,'#b9aaa4'); capC='#cbbfba'; g.fillStyle=q; g.fillRect(-30,0,TW+60,CH);
-        g.strokeStyle='rgba(200,40,40,0.25)'; g.lineWidth=1.5; for(let k=0;k<14;k++){ const a=k/14*Math.PI*2; g.beginPath(); g.moveTo(TW/2+Math.cos(a)*230,CY+Math.sin(a)*230); g.quadraticCurveTo(TW/2+Math.cos(a+0.2)*170,CY+Math.sin(a+0.2)*170,TW/2+Math.cos(a-0.1)*120,CY+Math.sin(a-0.1)*120); g.stroke(); }
-        const lx=TW/2+Math.sin(t*0.9)*70+Math.sin(t*2.3)*12, ly=CY+Math.sin(t*0.7+1)*28;
-        const ir=g.createRadialGradient(lx,ly,8,lx,ly,64); ir.addColorStop(0,'#0c2c2a'); ir.addColorStop(0.35,'#1b7f8c'); ir.addColorStop(0.8,'#2a5fa8'); ir.addColorStop(1,'#0b1b3a'); g.fillStyle=ir; g.beginPath(); g.arc(lx,ly,64,0,7); g.fill();
-        g.fillStyle='#030303'; g.beginPath(); g.arc(lx,ly,24+4*Math.sin(t*1.7),0,7); g.fill(); g.fillStyle='rgba(255,255,255,0.92)'; g.beginPath(); g.arc(lx-20,ly-22,11,0,7); g.fill();
-        const bl=t%4.2>3.9?Math.sin((t%4.2-3.9)/0.3*Math.PI):0; if(bl>0){ g.fillStyle='#c98f78'; g.fillRect(0,0,TW,CY*bl*1.6); g.fillRect(0,CH-(CH-CY)*bl*1.05-180*bl,TW,CH); } };
+      // 장면 6: 체커 머리띠를 한 귀여운 얼굴(두리번거리고, 깜빡이고, 웃음)
+      const sFace=t=>{ const q=g.createRadialGradient(TW/2-40,CY-60,20,TW/2,CY,300); q.addColorStop(0,'#fff38a'); q.addColorStop(0.65,'#ffd23a'); q.addColorStop(1,'#f3a21f'); capC='#ffd23a'; g.fillStyle=q; g.fillRect(-30,0,TW+60,CH);
+        const lx=Math.sin(t*0.8)*24, ly=Math.sin(t*0.6+1)*7, ph=t%5, happy=ph>3.3&&ph<4.7, bl=Math.abs(ph-1.6)<0.12, ink='#2b1a10';
+        for(let i=-1;i<TW/11+1;i++) for(let j=0;j<2;j++){ g.fillStyle=(i+j)%2?'#111':'#fafafa'; g.fillRect(i*11+((t*30)%22),82+j*11,11,11); }
+        g.fillStyle='#e10600'; g.fillRect(-30,104,TW+60,5);
+        g.fillStyle='rgba(255,105,140,0.6)'; for(const s of [-1,1]){ g.beginPath(); g.ellipse(TW/2+s*104+lx*0.5,CY+34+ly,30,17,0,0,7); g.fill(); }
+        g.lineCap='round';
+        for(const s of [-1,1]){ const ex=TW/2+s*62+lx, ey=CY-26+ly;
+          if(happy){ g.strokeStyle=ink; g.lineWidth=12; g.beginPath(); g.arc(ex,ey+14,24,Math.PI*1.15,Math.PI*1.85); g.stroke(); }
+          else if(bl){ g.strokeStyle=ink; g.lineWidth=10; g.beginPath(); g.moveTo(ex-22,ey); g.lineTo(ex+22,ey); g.stroke(); }
+          else { g.fillStyle=ink; g.beginPath(); g.ellipse(ex,ey,24,33,0,0,7); g.fill(); g.fillStyle='#fff'; g.beginPath(); g.arc(ex-8,ey-12,9,0,7); g.fill(); g.beginPath(); g.arc(ex+8,ey+11,4.5,0,7); g.fill(); } }
+        const mx=TW/2+lx*0.8, my=CY+36+ly; g.strokeStyle=ink; g.lineWidth=8;
+        if(happy){ g.fillStyle='#7a2418'; g.beginPath(); g.arc(mx,my-6,22,0,Math.PI); g.closePath(); g.fill(); g.fillStyle='#ff7c8c'; g.beginPath(); g.ellipse(mx,my+8,11,6,0,0,7); g.fill(); }
+        else { g.beginPath(); g.arc(mx-12,my-6,12,0.15,Math.PI-0.15); g.stroke(); g.beginPath(); g.arc(mx+12,my-6,12,0.15,Math.PI-0.15); g.stroke(); }
+        if(happy){ g.fillStyle='#fff'; for(const s of [-1,1]){ const a=t*4+s; g.save(); g.translate(TW/2+s*132,CY-70); g.rotate(a*0.3); g.beginPath(); for(let k=0;k<8;k++){ const r=k%2?5:14, b=k/8*Math.PI*2; g.lineTo(Math.cos(b)*r,Math.sin(b)*r); } g.fill(); g.restore(); } } };
       // 장면 7: 네온 타이틀(직접 주행 모드에서도 나옴)
       const sTitle=t=>{ bg('#06020c','#1a0830'); for(let k=0;k<60;k++){ const x=(k*73)%TW, y=40+(k*131)%300, a=0.4+0.6*Math.max(0,Math.sin(t*3+k)); g.fillStyle='rgba(255,255,255,'+a.toFixed(2)+')'; g.fillRect(x,y,2,2); }
         g.shadowColor='#ff2d95'; g.shadowBlur=18; FNT(48); txt('LAS VEGAS',TW/2,150,'#ff6fb8'); g.shadowColor='#00e5ff'; FNT(30); txt('GRAND PRIX',TW/2,204,'#9ff6ff'); g.shadowBlur=0;
         const I=lapInfo(); FNT(18,'700',false); txt(I?(I.fin?'CHEQUERED FLAG':'LAP '+I.lap+' / '+I.L):'NIGHT RACE · STRIP CIRCUIT',TW/2,262,'#ffd600');
         g.strokeStyle='#e10600'; g.lineWidth=5; g.beginPath(); g.moveTo(70,286); g.lineTo(TW-70,286); g.stroke(); };
-      const SC=[[sLeader,9],[sLights,7],[sDriver,8],[sTyre,8],[sFlag,7],[sEye,9],[sTitle,7]], TOT=SC.reduce((a,b)=>a+b[1],0);
+      const SC=[[sLeader,9],[sLights,7],[sDriver,8],[sTyre,8],[sFlag,7],[sFace,9],[sTitle,7]], TOT=SC.reduce((a,b)=>a+b[1],0);
       const draw=T=>{ let r=((T%TOT)+TOT)%TOT, k=0; while(r>=SC[k][1]){ r-=SC[k][1]; k++; } g.setTransform(1,0,0,1,0,0); g.globalAlpha=1; g.shadowBlur=0; g.fillStyle='#000'; g.fillRect(0,0,TW,CH); g.setTransform(0.9,0,0,0.8,TW*0.05,62); SC[k][0](r); g.setTransform(1,0,0,1,0,0); { const q=g.createLinearGradient(0,0,0,70); q.addColorStop(0,'#000'); q.addColorStop(1,capC); g.fillStyle=q; g.fillRect(0,0,TW,64); }
         if(r<0.4){ const w=r/0.4*TW; g.fillStyle='#000'; g.fillRect(w,0,TW-w,CH); g.fillStyle='#fff'; g.fillRect(w-3,60,4,272); }
         // 구면에서 글자가 납작해지지 않게 위도별로 가로를 늘려 옮김
         t2.fillStyle='#000'; t2.fillRect(0,0,TW,CH); for(let y=40;y<340;y++){ const lat=(0.5-(y+0.5)/CH)*Math.PI, w=TW*Math.max(0.6,Math.sqrt(Math.cos(lat))); t2.drawImage(fc,(TW-w)/2,y,w,1,0,y,TW,1); }
-        for(let k2=0;k2<3;k2++) cx.drawImage(tc,Math.floor(k2*CW/3),0,Math.ceil(CW/3)+1,CH); tex.needsUpdate=true; };
+        for(let k2=0;k2<3;k2++) cx.drawImage(tc,Math.floor(k2*CW/3),0,Math.ceil(CW/3)+1,CH); tex.needsUpdate=true; 
+        acx.drawImage(tc,0,60,TW,270,0,0,6,4); const px=acx.getImageData(0,0,6,4).data; let rr=0,gg=0,bb=0; for(let k=0;k<px.length;k+=4){ rr+=px[k]; gg+=px[k+1]; bb+=px[k+2]; } const n=px.length/4*255; AVG.setRGB((rr/n)**2.2,(gg/n)**2.2,(bb/n)**2.2); };
       const led=new THREE.Mesh(new THREE.SphereGeometry(R1,96,64),new THREE.ShaderMaterial({uniforms:{tS:{value:tex},uN:NIGHT_U,uRes:{value:new THREE.Vector2(CW,CH)}},
         vertexShader:'varying vec2 vU; varying vec3 vN; varying vec3 vW; void main(){ vU=uv; vN=normalize(mat3(modelMatrix)*normal); vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
         fragmentShader:`varying vec2 vU; varying vec3 vN; varying vec3 vW; uniform sampler2D tS; uniform float uN; uniform vec2 uRes;
           void main(){ vec2 gp=vU*uRes; vec2 f=fract(gp)-0.5; vec2 fw=fwidth(gp); float px=max(fw.x,fw.y);
-            float pk=smoothstep(0.5,0.26,length(f)); float msk=mix(pk,0.62,smoothstep(0.28,0.85,px));
+            float ld=length(f); float pk=smoothstep(0.5,0.26,ld)+uN*0.45*exp(-ld*ld*9.0); float msk=mix(pk,0.62+uN*0.25,smoothstep(0.28,0.85,px));
             vec3 cl=texture2D(tS,vU).rgb, cn=texture2D(tS,(floor(gp)+0.5)/uRes).rgb; vec3 c=mix(cn,cl,smoothstep(0.15,0.6,px));
             vec3 V=normalize(cameraPosition-vW); float fr=pow(1.0-max(dot(V,normalize(vN)),0.0),3.0);
             vec3 base=vec3(0.018,0.02,0.026)+fr*mix(vec3(0.30,0.36,0.44),vec3(0.02,0.02,0.04),uN)+max(normalize(vN).y,0.0)*mix(0.05,0.0,uN);
-            vec3 e=c*msk*mix(1.75,2.6,uN);
+            vec3 e=c*msk*mix(1.75,3.4,uN);
             gl_FragColor=vec4(base*(1.0-0.6*msk*min(1.0,dot(c,vec3(0.33))*3.0))+e,1.0); }`}));
       let bi=0,bd=1e18; for(let i=0;i<d.N;i++){ const q=(d.X[i]-sx)**2+(d.Z[i]-sz)**2; if(q<bd){ bd=q; bi=i; } }
       led.rotation.y=Math.atan2(d.X[bi]-sx,d.Z[bi]-sz)+Math.PI/6;   // 세 장의 화면 중 하나가 가장 가까운 트랙을 정면으로 봄
       led.position.set(sx,G(sx,sz)+33.5,sz); scene.add(led);
+      const gy=G(sx,sz), uAvg={value:new THREE.Color(0.3,0.3,0.5)};
+      // 밑동: 구가 땅에 닿는 곳의 포장 광장과 유리 로비 띠(항공사진 속 구 지붕 그림자를 덮음)
+      { const ring=(r0,r1,seg)=>{ const P=[],I=[]; for(let k=0;k<=seg;k++){ const a=k/seg*Math.PI*2; for(const r of [r0,r1]){ const x=sx+Math.cos(a)*r, z=sz+Math.sin(a)*r; P.push(x,G(x,z)+0.12,z); } if(k<seg){ const q=k*2; I.push(q,q+2,q+1,q+1,q+2,q+3); } } const g2=new THREE.BufferGeometry(); g2.setAttribute('position',new THREE.Float32BufferAttribute(P,3)); g2.setIndex(I); g2.computeVertexNormals(); return g2; };
+        const pt=canvasTex(512,64,(g3,w,h)=>{ g3.fillStyle='#9c978e'; g3.fillRect(0,0,w,h); for(let x=0;x<w;x+=16){ g3.fillStyle=(x/16)%2?'#938e86':'#a6a198'; g3.fillRect(x,0,16,h); g3.fillStyle='rgba(60,55,50,0.35)'; g3.fillRect(x,0,1,h); } g3.fillStyle='#8d8a84'; g3.fillRect(0,0,w,5); });
+        const pg=ring(66,96,160), uv=[]; for(let k=0;k<=160;k++) uv.push(k/160*24,0,k/160*24,1); pg.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+        const pm=new THREE.Mesh(pg,new THREE.MeshStandardMaterial({map:pt,roughness:0.85,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-40})); pm.receiveShadow=true; scene.add(pm);
+        const lt=canvasTex(1024,32,(g3,w,h)=>{ g3.fillStyle='#000'; g3.fillRect(0,0,w,h); for(let x=4;x<w;x+=24){ g3.fillStyle=(x%96<30)?'#ffd9a0':'#7a5a38'; g3.fillRect(x,8,16,h-10); } });
+        const lb=new THREE.Mesh(new THREE.CylinderGeometry(72.3,72.6,3.2,160,1,true),new THREE.MeshStandardMaterial({color:'#1c2630',metalness:0.6,roughness:0.18,emissive:'#ffffff',emissiveMap:lt,emissiveIntensity:0.15,side:THREE.DoubleSide}));
+        lt.wrapS=THREE.RepeatWrapping; lt.repeat.set(6,1); lb.position.set(sx,gy+1.5,sz); scene.add(lb);
+        ANIM.push(()=>{ lb.material.emissiveIntensity=state.night?1.6:0.15; }); }
+      // 밤 발광: 구 둘레의 빛 번짐과 바닥에 번지는 화면 빛(화면 평균 색을 따라감)
+      { const hm=new THREE.ShaderMaterial({uniforms:{uC:uAvg,uN:NIGHT_U,uO:{value:led.position},uR:{value:R1}},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.BackSide,
+          vertexShader:'varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
+          fragmentShader:`varying vec3 vW; uniform vec3 uC; uniform float uN; uniform vec3 uO; uniform float uR;
+            void main(){ vec3 rd=normalize(vW-cameraPosition); vec3 oc=uO-cameraPosition; float tc=dot(oc,rd); float b=length(oc-rd*tc); float e=max(b-uR,0.0);
+              float gl=(exp(-e/9.0)*0.9+exp(-e/24.0)*0.35)*pow(clamp(1.0-e/(uR*0.58),0.0,1.0),2.0); gl_FragColor=vec4(uC*gl*mix(0.12,1.0,uN)*2.2,1.0); }`});
+        const halo=new THREE.Mesh(new THREE.SphereGeometry(R1*1.6,48,32),hm); halo.position.copy(led.position); halo.renderOrder=2; scene.add(halo);
+        const sg=new THREE.RingGeometry(70,230,96,4); sg.rotateX(-Math.PI/2); const sp=sg.attributes.position; for(let k=0;k<sp.count;k++){ const x=sp.getX(k)+sx, z=sp.getZ(k)+sz; sp.setY(k,G(x,z)+0.35-gy); }
+        const spill=new THREE.Mesh(sg,new THREE.ShaderMaterial({uniforms:{uC:uAvg,uN:NIGHT_U},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-60,
+          vertexShader:'varying float vR; void main(){ vR=length(position.xz); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+          fragmentShader:'varying float vR; uniform vec3 uC; uniform float uN; void main(){ float f=exp(-(vR-70.0)/45.0); gl_FragColor=vec4(uC*f*uN*0.9,1.0); }'}));
+        spill.position.set(sx,gy,sz); scene.add(spill);
+        ANIM.push(()=>{ uAvg.value.lerp(AVG,0.15); }); }
+
       let T0=0, acc=1; draw(0); window.__sphere=T=>{ T0=T; draw(T); return cv.toDataURL('image/jpeg',0.9); }; window.__sphere.pos=[led.position.x,led.position.y,led.position.z,led.rotation.y];
       ANIM.push(dt=>{ T0+=dt; acc+=dt; if(acc<1/12) return; acc=0; const p=led.position.clone().project(camera); if(Math.abs(p.x)>3||Math.abs(p.y)>3||p.z>1) return; draw(T0); }); }
     // 네온: 높은 건물 옥상 조명
