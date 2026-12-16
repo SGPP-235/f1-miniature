@@ -67,7 +67,7 @@ for k, c in enumerate(cs):
     if not p.is_valid: p = p.buffer(0)
     for g in (p.geoms if hasattr(p, 'geoms') else [p]):
         if g.geom_type == 'Polygon' and g.area > 18: polys.append(g)
-corridor = line.buffer(14, cap_style=2); IMG = lambda n: RAW + f'/{n}_dc.png' if os.path.exists(RAW + f'/{n}_dc.png') else RAW + f'/{n}.png'   # 구름을 지운 사진이 있으면 그것을 씀
+corridor = line.buffer(14, cap_style=2); IMG = lambda n: next(f for f in (RAW + '/' + n.replace('esri', 'wb') + '.png', RAW + f'/{n}_dc.png', RAW + f'/{n}.png') if os.path.exists(f))   # 구름 없는 과거판(wb), 구름을 지운 사진(_dc), 원본 순
 im18 = np.array(Image.open(IMG('esri18')).convert('RGB'))
 res = []; ST = C.get('style', {})
 for k, g in enumerate(polys):
@@ -123,5 +123,5 @@ def tex(M, img, half, size, path, q):
 pre = {'silverstone': 'gb', 'mexico': 'mx', 'austria': 'at'}[TRK]
 tex(M18, im18, C['core'], 4096, f'{repo}/tex/{pre}_core.jpg', 86)
 tex(M16, np.array(Image.open(IMG('esri16')).convert('RGB')), C['mid'], 2048, f'{repo}/tex/{pre}_sat.jpg', 86)
-tex(M13, np.array(Image.open(RAW + '/esri13.png').convert('RGB')), C['far'], 1024, f'{repo}/tex/{pre}_far.jpg', 86)
+tex(M13, np.array(Image.open(IMG('esri13')).convert('RGB')), C['far'], 1024, f'{repo}/tex/{pre}_far.jpg', 86)
 print('done')
