@@ -3,7 +3,7 @@
 실사 미니어처 디오라마 느낌으로 F1 서킷을 보여주는 웹페이지입니다. 2027 시즌 캘린더 순서로 트랙을 고르고, 2025 그랑프리가 어떻게 진행됐는지 다시보기로 살펴볼 수 있습니다. 직접 주행은 보조 모드입니다.
 
 - 게시 페이지: https://sgpp-235.github.io/f1-miniature/ (main 브랜치에서 GitHub Pages로 자동 배포)
-- 완성된 트랙(2025 그랑프리 다시보기): 바레인, 스즈카, 모나코, 영국(실버스톤), 오스트리아, 벨기에(스파), 이탈리아(몬차), 싱가포르, 미국(오스틴), 멕시코시티, 라스베이거스, 아부다비. 스페인(마드리드)은 2026년에 문을 연 서킷이라 2026 첫 경기 다시보기
+- 완성된 트랙(2025 그랑프리 다시보기): 바레인, 스즈카, 중국(상하이), 캐나다(몬트리올), 모나코, 영국(실버스톤), 오스트리아, 벨기에(스파), 이탈리아(몬차), 싱가포르, 미국(오스틴), 멕시코시티, 라스베이거스, 카타르(루사일), 아부다비. 스페인(마드리드)은 2026년에 문을 연 서킷이라 2026 첫 경기 다시보기
 - 야간에 열리는 경기(바레인, 싱가포르, 라스베이거스, 아부다비)는 밤 화면으로, 나머지는 낮 화면으로 열립니다(낮/밤 버튼으로 전환)
 
 ## 그래픽
@@ -29,7 +29,7 @@
 
 ```
 python3 -m http.server 8000
-# http://localhost:8000/#bahrain, #suzuka, #monaco, #silverstone, #austria, #spa, #monza, #spain, #singapore, #austin, #mexico, #lasvegas, #abudhabi
+# http://localhost:8000/#bahrain, #suzuka, #monaco, #silverstone, #austria, #spa, #monza, #spain, #singapore, #austin, #mexico, #lasvegas, #abudhabi, #shanghai, #montreal, #qatar
 ```
 
 ## 조작
@@ -57,7 +57,7 @@ python3 -m http.server 8000
 | `mc/monaco.json` | 모나코 지형(DEM), 먼 산, 부두, 건물 윤곽·높이·지붕 종류, 나무, 요트 배치, 출발선 기준 중심선과 고저 |
 | `mc/*.py` | 모나코 데이터 생성 스크립트: 타일 모자이크(`tiles.py`), 지도 색으로 건물 윤곽 벡터화(`vector.py`), 출발선 재정렬과 고저(`track.py`), 그림자 길이로 건물 높이 추정(`build_bld*.py`), 묶기(`build_data.py`) |
 | `gp/*.json`, `gp/*.py` | 실버스톤 이후 서킷 공통 파이프라인: 설정(`cfg.py`, 출발선 `start.json`), 타일 받기(`tiles.py`), 자료 묶음과 사진 텍스처 생성(`build.py` → `gp/<id>.json`, `tex/<나라>_core·sat·far.jpg`), 랩 기록 변환(`race.py`). 싱가포르·오스틴처럼 피트가 진행 방향 왼쪽인 서킷은 좌우로 뒤집어 만들고 화면에서 다시 뒤집습니다(`mirror`) |
-| `gp/extra_<id>.json`, `tex/*_road.png` | 손으로 딴 보조 자료(아부다비 테마파크 지붕 윤곽, 몬차 옛 오벌 중심선)는 `extra_<id>.json`에 두면 `build.py`가 합쳐 넣음. cfg `roads`는 지도 도로를 거리장 그림(`*_road.png`)으로 만들어 지면 사진 위에 아스팔트와 차선으로 덧그림, `bsplit`은 큰 건물 덩어리를 동별로 나눔, `bfar`는 트랙에서 먼 건물을 단순화 |
+| `gp/extra_<id>.json`, `tex/*_road.png` | 손으로 딴 보조 자료(아부다비 테마파크 지붕 윤곽, 몬차 옛 오벌 중심선)는 `extra_<id>.json`에 두면 `build.py`가 합쳐 넣음. cfg `roads`는 지도 도로를 거리장 그림(`*_road.png`)으로 만들어 지면 사진 위에 아스팔트와 차선으로 덧그림, `bsplit`은 큰 건물 덩어리를 동별로 나눔, `bfar`는 트랙에서 먼 건물을 단순화, `dry`는 지도에는 물이지만 사진에서는 덱인 곳을 땅으로(몬트리올 패독). 물빛은 TRACKS의 `seaTint` |
 | `work/` | 바레인 보조 코스 선형 추출(위키미디어 공용 SVG 기반) |
 | `logos/`, `models/`, `env.jpg` | 팀 로고, 바위·관목 모델, 환경 조명 |
 | `tools/` | Playwright 검사 스크립트(`npm install` 후 저장소 루트에서 `node tools/race.mjs` 등 실행). `tools/view.mjs`는 후처리 없이 원하는 카메라 위치에서 바로 렌더해 보는 도구 |

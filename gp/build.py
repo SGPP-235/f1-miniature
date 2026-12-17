@@ -40,6 +40,7 @@ if C.get('water'):   # 바다·운하·마리나: 지도 그림의 물 색
     WM = (np.abs(om - np.array((170, 211, 223), np.int16)).sum(2) <= 20).astype(np.uint8)
     lab = ((om[..., 2] - om[..., 0] >= 12) & (om[..., 2] >= om[..., 1]) & (om[..., 0] > 150)) | ((om[..., 2] - om[..., 0] > 60) & (om[..., 2] > 180))   # 물 위에 쓰인 지명 글자(파란 글씨와 흰 테두리)는 땅이 아님
     WM = (WM | (lab & (cv2.dilate(WM, np.ones((25, 25), np.uint8)) > 0)).astype(np.uint8)); WM = cv2.morphologyEx(WM, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)); WM = cv2.morphologyEx(WM, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8)).astype(np.float32)   # 잔교·폰툰(좁은 땅)은 물로: 사진이 수면 위에 그대로 보임
+    for poly in C.get('dry', []): cv2.fillPoly(WM, [np.array([MO.w2px(x, z) for x, z in poly], np.int32)], 0)   # 지도에는 물이지만 사진에서는 덱·부지인 곳(조정 경기장 위에 지은 패독)
     IN = np.ones_like(WM); IN[0, :] = IN[-1, :] = IN[:, 0] = IN[:, -1] = 0   # 지도 그림 범위 밖(가장자리 화소가 늘어나는 곳)은 물로 보지 않음
     ins = sample(IN, MO, gx, gz) > 0.99; wd = ((sample(WM, MO, gx, gz) > 0.5) & ins) | (~ins & (sample(D15, MD, gx, gz) < 0.5))   # 지도 범위 밖은 해발 고도로
     if C.get('via'):   # 고가도로 밑은 양옆이 물이면 물로(지도 그림의 다리가 둑처럼 솟지 않게)
@@ -284,7 +285,7 @@ def tex(M, img, half, size, path, q):
         a_ = np.clip(a_ * (1 - m) + soft * m, 0, 255).astype(np.uint8)
     if C.get('mirror'): a_ = np.ascontiguousarray(a_[:, ::-1])
     Image.fromarray(a_).save(path, quality=q)
-pre = {'silverstone': 'gb', 'mexico': 'mx', 'austria': 'at', 'spa': 'be', 'abudhabi': 'ad', 'singapore': 'sg', 'monza': 'it', 'austin': 'us', 'madrid': 'es'}[TRK]
+pre = {'silverstone': 'gb', 'mexico': 'mx', 'austria': 'at', 'spa': 'be', 'abudhabi': 'ad', 'singapore': 'sg', 'monza': 'it', 'austin': 'us', 'madrid': 'es', 'shanghai': 'cn', 'montreal': 'ca', 'lusail': 'qa'}[TRK]
 tex(M18, im18, C['core'], 4096, f'{repo}/tex/{pre}_core.jpg', 86)
 tex(M16, np.array(Image.open(IMG('esri16')).convert('RGB')), C['mid'], 2048, f'{repo}/tex/{pre}_sat.jpg', 86)
 tex(M13, np.array(Image.open(IMG('esri13')).convert('RGB')), C['far'], 1024, f'{repo}/tex/{pre}_far.jpg', 86)
@@ -295,6 +296,7 @@ if C.get('roads'):   # 도로 덮개: 지도 그림의 도로 색 → 도로 가
     rd = cv2.morphologyEx(cv2.morphologyEx(rd, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     n_, lab, st, _ = cv2.connectedComponentsWithStats(rd); dtp = cv2.distanceTransform(rd, cv2.DIST_L2, 3); mxd = np.zeros(n_, np.float32); np.maximum.at(mxd, lab.ravel(), dtp.ravel())
     keep = (st[:, 4] >= 260) & (st[:, 4] / (mxd * mxd + 1) > 36); keep[0] = False; rd = keep[lab].astype(np.uint8)   # 글자 테두리처럼 짧고 뭉툭한 흰 얼룩은 버림
+    n2, lab2, st2, _ = cv2.connectedComponentsWithStats(1 - rd); fill = st2[:, 4] < 700; fill[0] = False if st2[0, 4] >= 700 else fill[0]; rd = (rd | fill[lab2]).astype(np.uint8)   # 공사 중 도로의 점선 무늬처럼 도로 안에 난 작은 구멍은 메움
     trk = np.ones(rd.shape, np.uint8); cv2.polylines(trk, [np.array([MO.w2px(x, z) for x, z in TP], np.int32)], True, 0, 1)
     sd = np.minimum((cv2.distanceTransform(rd, cv2.DIST_L2, 5) - cv2.distanceTransform(1 - rd, cv2.DIST_L2, 5)) * mppo, cv2.distanceTransform(trk, cv2.DIST_L2, 5) * mppo - C.get('roadGap', 15)).astype(np.float32)
     SZ = 2048; (xa, ya), (xb, yb) = MO.w2px(-RH, -RH), MO.w2px(RH, RH); px_, py_ = np.meshgrid(np.linspace(xa, xb, SZ), np.linspace(ya, yb, SZ))
