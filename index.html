@@ -2416,28 +2416,47 @@ function shanghaiLand(d,B,R,H){ const D=d.T.data, S=D.sc, WX=x=>D.ox+x*S, WZ=z=>
   const hsh=(a,b)=>{ const v=Math.sin(a*127.1+b*311.7)*43758.5453; return v-Math.floor(v); }, SH=['#b8483a','#e6e2da','#3d5f8f','#c9a646','#2b2b2b','#4f7a5c','#d9d4ca','#8a3d35','#e8e4dc','#d86a2a'];
   const tier=(path,sg,dep,y0,y1,rows,seat,o={})=>tierStand(d,B,path.map(p=>[WX(p[0]),WZ(p[1])]),sg,dep,y0,y1,rows,seat,o);
   const LN=(x0,z0,x1,z1)=>[[x0,z0],[x1,z1]];
-  /* ── 주 관중석: 출발 직선 남쪽 340 m. 아래층, 스위트 띠, 위층, 뒤 건물, 그 위에 앞으로 내민 흰 평지붕 ── */
-  { const sx=122, sz=321, tx=-0.973, tz=0.230, lx=0.230, lz=0.973, PT=(al,lat)=>[sx+tx*al+lx*lat, sz+tz*al+lz*lat], A0=-172, A1=168;
-    const lo=tier([PT(A0,17),PT(A1,17)],1,19,2.6,10.5,20,['#c8102e','#d9822b','#c8102e','#e2b33a'],{seed:3});
-    { const s=lo.s, V=lo.V; for(let k=0;k<lo.n;k++){ const a=s[k], b=s[k+1]; Q(V(a,19,10.5),V(b,19,10.5),V(b,19,15.2),V(a,19,15.2),k%4<2?'#3b4a5a':'#46586a',[-a.nx,0,-a.nz]); Q(V(a,19,15.2),V(b,19,15.2),V(b,21,15.2),V(a,21,15.2),'#d9d9d4',[0,1,0]); } }
-    const up=tier([PT(A0,17),PT(A1,17)],1,25,15.4,30.5,24,['#d9822b','#c8102e','#e2b33a','#c8102e'],{r0:21,gb:lo.gb,seed:9,back:10.5,fill:0.7});
-    { const s=up.s, gb=lo.gb, V=(q,r,y)=>[q.x+q.nx*r,gb+y,q.z+q.nz*r], n=up.n;
-      for(let k=0;k<n;k++){ const a=s[k], b=s[k+1], gl=(k%10<2)?'#dfe3e6':(k%4<2?'#5f7a92':'#6d88a0');
-        /* 뒤 건물(9층) */ Q(V(a,46,-0.6),V(b,46,-0.6),V(b,46,34),V(a,46,34),'#d9dbdb',[-a.nx,0,-a.nz]); Q(V(a,63,-0.6),V(b,63,-0.6),V(b,63,34),V(a,63,34),gl,[a.nx,0,a.nz]); Q(V(a,46,34),V(b,46,34),V(b,63,34),V(a,63,34),'#c9cccd',[0,1,0]);
-        for(let f=1;f<8;f++) if(k%10>=2) Q(V(a,63.05,f*4.2),V(b,63.05,f*4.2),V(b,63.05,f*4.2+0.5),V(a,63.05,f*4.2+0.5),'#e6e8e9',[a.nx,0,a.nz]);
-        /* 지붕: 앞 37.5 m, 뒤 40 m, 트랙 쪽으로 10 m 내밈 */ const yf=37.2, yk=40.2; Q(V(a,7,yf),V(b,7,yf),V(b,66,yk),V(a,66,yk),'#f1f2f0',[0,1,0]); Q(V(a,7,yf-1.3),V(b,7,yf-1.3),V(b,66,yk-1.6),V(a,66,yk-1.6),'#d6d8d8',[0,-1,0]); Q(V(a,7,yf-1.3),V(b,7,yf-1.3),V(b,7,yf),V(a,7,yf),'#fafaf8',[-a.nx,0,-a.nz]); Q(V(a,66,yk-1.6),V(b,66,yk-1.6),V(b,66,yk),V(a,66,yk),'#e2e4e4',[a.nx,0,a.nz]);
-        if(k%16===8){ /* 지붕 받침: 뒤 기둥과 앞으로 뻗은 보 */ const c=V(a,47,0), ry=Math.atan2(a.tx,a.tz); B.box('#eceeed',c[0],gb+36,c[2],1.6,5.5,1.6,ry); const m=V(a,27,0); B.box('#e4e6e6',m[0],gb+37.3,m[2],1.0,1.6,40*S,ry+Math.PI/2); } }
-      for(const q of [s[0],s[n]]){ const e=q===s[0]?-1:1; Q(V(q,46,-0.6),V(q,63,-0.6),V(q,63,34),V(q,46,34),'#cfd2d2',[e*q.tx,0,e*q.tz]); Q(V(q,7,35.9),V(q,66,38.6),V(q,66,40.2),V(q,7,37.2),'#e9eaea',[e*q.tx,0,e*q.tz]); }
-      for(let k=0;k<=n;k+=6){ const a=s[k]; KEEP.push([a.x+a.nx*40,a.z+a.nz*40,30]); KEEP.push([a.x+a.nx*8,a.z+a.nz*8,12]); } }
-    /* ── 날개 다리 둘: 주 관중석 양 끝에서 트랙과 피트 건물 위를 가로지르는 렌즈 단면 다리(식당), 둥근 탑 넷이 받침 ── */
-    const HN=[[-tx,0.2,-tz],[-tx*0.5,1,-tz*0.5],[0,1,0],[tx*0.5,1,tz*0.5],[tx,0.2,tz],[tx,-1,tz],[0,-1,0],[-tx,-1,-tz]];
-    for(const al of [-186,182]){ const c0=PT(al,-84), c1=PT(al,84), NS=40, W2=17, gy=G(WX(PT(al,30)[0]),WZ(PT(al,30)[1])), yb=gy+31.5, ring=[];
-      for(let i=0;i<=NS;i++){ const u=i/NS, x=c0[0]+(c1[0]-c0[0])*u, z=c0[1]+(c1[1]-c0[1])*u, e=Math.sin(Math.PI*u), w=W2*(0.72+0.28*Math.pow(e,0.5)), top=yb+5.2+2.6*e, r=[]; for(const [f,yy] of [[-1,yb+2.4],[-0.82,top-0.9],[-0.4,top],[0.4,top],[0.82,top-0.9],[1,yb+2.4],[0.7,yb+0.3],[-0.7,yb+0.3]]) r.push([WX(x+tx*f*w),yy,WZ(z+tz*f*w)]); ring.push(r); }
-      for(let i=0;i<NS;i++) for(let j=0;j<8;j++){ const a=ring[i][j], b=ring[i+1][j], c=ring[i+1][(j+1)%8], e=ring[i][(j+1)%8], side=(j===0||j===4), glass=(j===0||j===4||j===5||j===7);
-        Q(a,b,c,e,j===6?'#c3c7c9':(glass&&i%4!==0)?(side?'#5e7f98':'#6f8ea6'):'#f3f4f2',HN[j]); }
-      for(const i of [0,NS]){ const r=ring[i]; Q(r[0],r[5],r[4],r[1],'#e6e8e8',[0,1,0]); Q(r[1],r[4],r[3],r[2],'#e6e8e8',[0,1,0]); Q(r[0],r[7],r[6],r[5],'#e6e8e8',[0,1,0]); }
-      for(const lat of [-62,58]){ const p=PT(al,lat), x=WX(p[0]), z=WZ(p[1]), g=G(x,z); B.cyl('#e9e9e5',x,g+16.4,z,6.4*S,34); B.cyl('#5f7a90',x,g+26,z,6.5*S,3.2); KEEP.push([x,z,11]); }
-      for(let i=0;i<=NS;i+=4) KEEP.push([ring[i][2][0],ring[i][2][2],5]); } }
+  /* ── 주 관중석(길이 약 340 m, 2층): 지붕은 트랙 가장자리 바로 바깥(옆 거리 10.5 m)에서 뒤쪽 61 m까지 덮는 알루미늄 평지붕, 위에서 보면 크고 작은 둥근 구멍들.
+        사진 기준 위치: 지붕 앞 가장자리 = 트랙 중심에서 10.5 m, 뒤 가장자리 ≈ 58~61 m ── */
+  const sx=122, sz=321, tx=-0.973, tz=0.230, lx=0.230, lz=0.973, PT=(al,lat)=>[sx+tx*al+lx*lat, sz+tz*al+lz*lat], A0=-168, A1=164;
+  { const lo=tier([PT(A0,12.5),PT(A1,12.5)],1,17,2.2,9.4,18,['#c8102e','#d9822b','#c8102e','#e2b33a'],{seed:3});
+    const gb=lo.gb, s=lo.s, n=lo.n, V=(q,r,y)=>[q.x+q.nx*r,gb+y,q.z+q.nz*r];
+    for(let k=0;k<n;k++){ const a=s[k], b=s[k+1]; Q(V(a,17,9.4),V(b,17,9.4),V(b,17,14.2),V(a,17,14.2),k%4<2?'#3b4a5a':'#46586a',[-a.nx,0,-a.nz]); Q(V(a,17,14.2),V(b,17,14.2),V(b,19,14.2),V(a,19,14.2),'#d9d9d4',[0,1,0]); }
+    tier([PT(A0,12.5),PT(A1,12.5)],1,22,14.4,28.6,22,['#d9822b','#c8102e','#e2b33a','#c8102e'],{r0:19,gb,seed:9,back:9.4,fill:0.7});
+    const ROOF=[[-2,33.9],[8,34.6],[20,35.3],[34,35.9],[48.5,36.2]], UND=[[-2,33.2],[6,32.0],[18,31.2],[34,31.0],[48.5,31.4]];
+    for(let k=0;k<n;k++){ const a=s[k], b=s[k+1], gl=(k%10<2)?'#dfe3e6':(k%4<2?'#5f7a92':'#6d88a0');
+      /* 뒤 건물(복도·스위트, 7층) */ Q(V(a,41,-0.6),V(b,41,-0.6),V(b,41,30.5),V(a,41,30.5),'#d9dbdb',[-a.nx,0,-a.nz]); Q(V(a,48.5,-0.6),V(b,48.5,-0.6),V(b,48.5,30.5),V(a,48.5,30.5),gl,[a.nx,0,a.nz]); Q(V(a,41,30.5),V(b,41,30.5),V(b,48.5,30.5),V(a,48.5,30.5),'#c9cccd',[0,1,0]);
+      for(let f=1;f<7;f++) if(k%10>=2) Q(V(a,48.55,f*4.3),V(b,48.55,f*4.3),V(b,48.55,f*4.3+0.5),V(a,48.55,f*4.3+0.5),'#e6e8e9',[a.nx,0,a.nz]);
+      /* 지붕: 위는 은빛 알루미늄, 밑면은 앞으로 갈수록 휘어 올라가는 흰 면 */
+      for(let j=0;j<ROOF.length-1;j++){ Q(V(a,ROOF[j][0],ROOF[j][1]),V(b,ROOF[j][0],ROOF[j][1]),V(b,ROOF[j+1][0],ROOF[j+1][1]),V(a,ROOF[j+1][0],ROOF[j+1][1]),(k+j)%7===0?'#e3e6e6':'#eef0ef',[0,1,0]);
+        Q(V(a,UND[j][0],UND[j][1]),V(b,UND[j][0],UND[j][1]),V(b,UND[j+1][0],UND[j+1][1]),V(a,UND[j+1][0],UND[j+1][1]),'#e4e2dc',[0,-1,0]); }
+      Q(V(a,-2,33.2),V(b,-2,33.2),V(b,-2,33.9),V(a,-2,33.9),'#f7f7f5',[-a.nx,0,-a.nz]); Q(V(a,48.5,31.4),V(b,48.5,31.4),V(b,48.5,36.2),V(a,48.5,36.2),'#dfe1e1',[a.nx,0,a.nz]);
+      if(k%16===8){ const c=V(a,41.5,0), ry=Math.atan2(a.tx,a.tz); B.box('#eceeed',c[0],gb+30.8,c[2],1.6,1.4,1.6,ry); const m=V(a,20,0); B.box('#d7d9d8',m[0],gb+31.9,m[2],0.9,1.4,44*S,ry+Math.PI/2); } }
+    for(const q of [s[0],s[n]]){ const e=q===s[0]?-1:1; Q(V(q,41,-0.6),V(q,48.5,-0.6),V(q,48.5,30.5),V(q,41,30.5),'#cfd2d2',[e*q.tx,0,e*q.tz]);
+      const P=[...ROOF,...UND.slice().reverse()]; for(let j=1;j<P.length-1;j++) Q(V(q,P[0][0],P[0][1]),V(q,P[j][0],P[j][1]),V(q,P[j+1][0],P[j+1][1]),V(q,P[j+1][0],P[j+1][1]),'#e9eaea',[e*q.tx,0,e*q.tz]); }
+    /* 지붕의 둥근 구멍: 위에서는 어두운 원, 밑에서는 빨강·노랑 테 */
+    for(let i=0;i<70;i++){ const k=Math.floor(hsh(i,3.3)*n), r=4+hsh(i,7.7)*40, rad=(0.9+Math.pow(hsh(i,1.9),2)*3.2)*S, a=s[k]; let yt=ROOF[0][1], yu=UND[0][1]; for(let j=0;j<ROOF.length-1;j++) if(r>=ROOF[j][0]&&r<=ROOF[j+1][0]){ const t=(r-ROOF[j][0])/(ROOF[j+1][0]-ROOF[j][0]); yt=ROOF[j][1]+(ROOF[j+1][1]-ROOF[j][1])*t; yu=UND[j][1]+(UND[j+1][1]-UND[j][1])*t; }
+      const p=V(a,r,0); B.cyl('#59616a',p[0],gb+yt+0.04,p[2],rad,0.1); B.cyl(i%2?'#c8102e':'#e2b33a',p[0],gb+yu-0.04,p[2],rad*1.15,0.1); }
+    for(let k=0;k<=n;k+=6){ const a=s[k]; KEEP.push([a.x+a.nx*30,a.z+a.nz*30,26]); }
+  }
+  /* ── 날개 다리 둘("렌즈" 다리, 높이 약 40 m): 출발 직선 양 끝에서 팀 쪽 유리 원통(북쪽)과 관중석 뒤 붉은 계단탑(남쪽) 사이 140 m를 건넘.
+        위에서 보면 폭 32 m의 곧은 띠이고, 옆(직선 방향)에서 보면 가운데가 두툼하고 양 끝이 얇아지는 렌즈. 은빛 알루미늄 껍질에 둥근 창 띠와 장식용 '눈' 둘 ── */
+  { const lat0=-76, lat1=64, NS=56, NK=28, ry=Math.atan2(-tz*1,tx);
+    for(const al of [-184,180]){ const gy=G(WX(PT(al,-5)[0]),WZ(PT(al,-5)[1])), ring=[], nrm=[];
+      for(let i=0;i<=NS;i++){ const u=i/NS, e=Math.sin(Math.PI*u), c=PT(al,lat0+(lat1-lat0)*u), w=15.5*(0.9+0.1*e), yb=gy+41.2-5.2*Math.pow(e,0.9), yt=gy+43.6+8.6*Math.pow(e,0.75), ym=(yb+yt)/2, hh=(yt-yb)/2, r=[], nr=[];
+        for(let j=0;j<NK;j++){ const th=j/NK*Math.PI*2, ct=Math.cos(th), st=Math.sin(th), fx=Math.sign(ct)*Math.pow(Math.abs(ct),0.55), fy=Math.sign(st)*Math.pow(Math.abs(st),0.7);
+          r.push([WX(c[0]+tx*fx*w),ym+fy*hh,WZ(c[1]+tz*fx*w)]); nr.push([tx*ct,st*1.2,tz*ct]); } ring.push(r); nrm.push(nr); }
+      for(let i=0;i<NS;i++) for(let j=0;j<NK;j++){ const j1=(j+1)%NK, th=(j+0.5)/NK*Math.PI*2, ct=Math.cos(th), st=Math.sin(th), side=Math.abs(st)<0.33, top=st>0.55;
+        const win=Math.abs(st)<0.2&&i>2&&i<NS-3&&(i%3!==0)&&!(i>=18&&i<=22)&&!(i>=34&&i<=38), col=win?'#3a5063':side?'#b9c0c5':top?(i%6===0?'#cfd4d7':'#dde1e3'):st<-0.6?'#a9b0b5':'#c6ccd0';
+        Q(ring[i][j],ring[i+1][j],ring[i+1][j1],ring[i][j1],col,[tx*ct,st,tz*ct]); }
+      for(const i of [0,NS]){ const r=ring[i], c=r.reduce((m,p)=>[m[0]+p[0]/NK,m[1]+p[1]/NK,m[2]+p[2]/NK],[0,0,0]), sg=i?1:-1; for(let j=0;j<NK;j++) Q(c,c,r[j],r[(j+1)%NK],'#d3d8db',[lx*sg,0,lz*sg]); }
+      /* 장식용 눈: 양옆 면에 가로로 긴 타원 둘씩(어두운 유리와 은빛 테) */
+      for(const f of [-1,1]) for(const uu of [0.36,0.64]){ const e=Math.sin(Math.PI*uu), c=PT(al+f*(15.5*(0.9+0.1*e)+0.25),lat0+(lat1-lat0)*uu), ym=gy+(41.2-5.2*Math.pow(e,0.9)+43.6+8.6*Math.pow(e,0.75))/2, x=WX(c[0]), z=WZ(c[1]);
+        B.base.identity(); B.add(new THREE.CylinderGeometry(1,1,1,40).rotateZ(Math.PI/2).toNonIndexed(),'#e6e9ea',x,ym,z,ry,0.4,3.0,6.4*S); B.add(new THREE.CylinderGeometry(1,1,1,40).rotateZ(Math.PI/2).toNonIndexed(),'#2c3d4a',x+f*tx*0.12*S,ym,z+f*tz*0.12*S,ry,0.4,2.3,5.4*S); }
+      /* 받침: 북쪽(팀 쪽)은 넓은 유리 원통, 남쪽(관중석 뒤)은 붉은 계단탑 */
+      { const p=PT(al,lat0+3), x=WX(p[0]), z=WZ(p[1]), g=G(x,z), top=gy+41.2; B.cyl('#5f8296',x,(g+top)/2,z,9.5*S,top-g); for(let f=1;f*4.2<top-g;f++) B.cyl('#c9d3d9',x,g+f*4.2,z,9.6*S,0.35); B.cyl('#d9dcdd',x,top-0.3,z,10*S,0.8); KEEP.push([x,z,13]); }
+      { const p=PT(al,lat1-2), x=WX(p[0]), z=WZ(p[1]), g=G(x,z), top=gy+41.2; B.cyl('#c8102e',x,(g+top)/2,z,6.2*S,top-g); for(let f=1;f*3.6<top-g;f++) B.cyl('#9e0c24',x,g+f*3.6,z,6.3*S,0.3); B.cyl('#e9e9e5',x,top-0.3,z,6.6*S,0.8); KEEP.push([x,z,9]); }
+      for(let i=0;i<=NS;i+=4) KEEP.push([ring[i][0][0],ring[i][0][2],4]); } }
   /* ── 연꽃잎 지붕 관중석 두 줄(헤어핀 양쪽): 한 줄에 둥근 막 지붕 13개, 가운데 기둥 하나씩 ── */
   for(const [p0,p1,sg] of [[[672,207],[862,478],1],[[578,296],[742,528],-1]]){ const ux=p1[0]-p0[0], uz=p1[1]-p0[1], ul=Math.hypot(ux,uz), nx=sg*-uz/ul, nz=sg*ux/ul;   /* (nx,nz): 트랙 쪽 */
     const fr=[[p0[0]+nx*15,p0[1]+nz*15],[p1[0]+nx*15,p1[1]+nz*15]], t=tier(sg>0?fr:fr.slice().reverse(),1,27,2.4,13.5,22,['#c8102e','#e2b33a','#c8102e','#f1efe8'],{seed:sg*5+7,fill:0.75});
