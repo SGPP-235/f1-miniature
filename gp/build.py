@@ -33,10 +33,18 @@ H0 = float(sample(D15, MD, np.array([[TP[0][0]]]), np.array([[TP[0][1]]]))[0, 0]
 SZ = C['core'] * 2.6; NG = 421; xs = np.linspace(-SZ / 2, SZ / 2, NG); gx, gz = np.meshgrid(xs, xs)
 h = sample(D15, MD, gx, gz) - H0
 if C.get('dflat'): h = cv2.GaussianBlur(h.astype(np.float32), (0, 0), C['dflat']) * C.get('escale', 1.0)   # 평지 도시(DEM의 나무·건물 높이를 지움)
+oz = C['osmz']; MO = Mosaic(RAW + f'/osm{oz}.json'); om = np.array(Image.open(RAW + f'/osm{oz}.png').convert('RGB')).astype(np.int16)
+WM = None
+if C.get('water'):   # 바다·운하·마리나: 지도 그림의 물 색
+    WM = (np.abs(om - np.array((170, 211, 223), np.int16)).sum(2) <= 20).astype(np.uint8); WM = cv2.morphologyEx(WM, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)); WM = cv2.morphologyEx(WM, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8)).astype(np.float32)   # 잔교·폰툰(좁은 땅)은 물로: 사진이 수면 위에 그대로 보임
+    IN = np.ones_like(WM); IN[0, :] = IN[-1, :] = IN[:, 0] = IN[:, -1] = 0   # 지도 그림 범위 밖(가장자리 화소가 늘어나는 곳)은 물로 보지 않음
+    ins = sample(IN, MO, gx, gz) > 0.99; wd = ((sample(WM, MO, gx, gz) > 0.5) & ins) | (~ins & (sample(D15, MD, gx, gz) < 0.5))   # 지도 범위 밖은 해발 고도로
+    h = np.where(wd, -5.0, np.maximum(h, 0.6)); print('water cells', int(wd.sum()))   # 물은 깊게: 해안 경사면이 수면 위로 거의 안 보이게
 out = {'lon0': LON0, 'lat0': LAT0, 'H0': H0, 'coords': coords}
 out['dem'] = {'n': NG, 'S': SZ, 'b': base64.b64encode(np.clip((h + 60) * 20, 0, 65535).astype('<u2').tobytes()).decode()}
 NF, SF = 121, C['far'] * 2.0; xf = np.linspace(-SF / 2, SF / 2, NF); fx, fz = np.meshgrid(xf, xf)
 hf = sample(D11, MF, fx, fz) - H0
+if C.get('farSea') is not None: hf = np.where(hf + H0 < C['farSea'], -6.0, np.maximum(hf, 0.8))   # 먼 지형: 해발 0 근처는 바다, 낮은 매립지는 수면 위로
 out['far'] = {'n': NF, 'S': SF, 'b': base64.b64encode(np.clip((hf + 60) * 20, 0, 65535).astype('<u2').tobytes()).decode()}
 ty = sample(D15, MD, np.array([[p[0] for p in TP]]), np.array([[p[1] for p in TP]]))[0] - H0
 # 트랙 고도는 길이 기준 가우시안으로 다듬음(DEM의 나무·건물 높이, 점 간격이 넓은 곳의 급경사 제거)
@@ -48,7 +56,6 @@ sm = (sm - sm[0]) * C.get('escale', 1.0) + 2.0; ty = np.interp(cum[:-1], ss, sm)
 out['elev'] = [[k, round(float(ty[k]), 1)] for k in range(len(TP))]
 print('dem rel', round(float(h.min()), 1), round(float(h.max()), 1), 'track', round(float(ty.min()), 1), round(float(ty.max()), 1), 'far', round(float(hf.min())), round(float(hf.max())))
 # ── 건물: OSM 지도 그림(z17/18)의 건물 색 → 윤곽
-oz = C['osmz']; MO = Mosaic(RAW + f'/osm{oz}.json'); om = np.array(Image.open(RAW + f'/osm{oz}.png').convert('RGB')).astype(np.int16)
 near = lambda c, tol: (np.abs(om - np.array(c, np.int16)).sum(2) <= tol)
 bld = near((217, 208, 201), 14).astype(np.uint8); k3 = np.ones((3, 3), np.uint8)
 def fill_small(mask, maxarea):
@@ -91,6 +98,53 @@ for k, g in enumerate(polys):
         if g.buffer(-mm).is_empty: hi = mm
         else: lo = mm
     res.append({'p': [round(v, 1) for xy in ring for v in xy], 'h': round(h, 1), 'r': 1 if tile else 0, 'c': [int(v) for v in med], 'ir': round(lo, 1), 'a': round(a), 'o': 0, 'k': 1})
+if C.get('shadow'):   # 고층 도시: 항공사진 그림자 길이로 높이(그림자 쪽 변에서 해 반대 방향 광선의 어두운 구간)
+    SH = C['shadow']; az = math.radians(SH['az']); sx_, sy_ = math.sin(az), -math.cos(az); dark = im18.max(2) < SH.get('dark', 55); Hh, Wh = dark.shape
+    lab = np.zeros((Hh, Wh), np.int32); rings = []
+    for k, r in enumerate(res):
+        p = r['p']; pts = np.array([M18.w2px(p[i], p[i + 1]) for i in range(0, len(p), 2)], np.int32); cv2.fillPoly(lab, [pts], k + 1); rings.append(pts.astype(float))
+    m18 = M18.px2w(1, 0)[0] - M18.px2w(0, 0)[0]; nest = 0
+    for k, r in enumerate(res):
+        if r['a'] < 300 or r['r']: continue
+        ring = rings[k]; cx, cy = ring.mean(0); Ls = []
+        for a, c in zip(ring, np.roll(ring, -1, 0)):
+            ex, ey = c - a; el = math.hypot(ex, ey)
+            if el < 3: continue
+            nx, ny = ey / el, -ex / el
+            if nx * ((a[0] + c[0]) / 2 - cx) + ny * ((a[1] + c[1]) / 2 - cy) < 0: nx, ny = -nx, -ny
+            if nx * sx_ + ny * sy_ < 0.3: continue
+            for t in np.arange(1.5, el - 1, 3.0):
+                x0, y0 = a[0] + ex / el * t + sx_ * 2, a[1] + ey / el * t + sy_ * 2; first = -1; L = 0; gap = 0
+                for s_ in range(0, 700):
+                    xi, yi = int(x0 + sx_ * s_), int(y0 + sy_ * s_)
+                    if xi < 0 or yi < 0 or xi >= Wh or yi >= Hh: break
+                    if lab[yi, xi] == k + 1: continue
+                    if dark[yi, xi]:
+                        if first < 0: first = s_
+                        L = s_ - first + (first if first < 6 else 0); gap = 0
+                    else:
+                        gap += 1
+                        if (first >= 0 and gap > 4) or (first < 0 and s_ > 8): break
+                Ls.append(L)
+        if len(Ls) < 3: continue
+        est = SH['k'] * m18 * (0.35 * np.percentile(Ls, 75) + 0.65 * np.percentile(Ls, 90))
+        if est > r['h'] + 8: r['h'] = round(min(SH['cap'], est), 1); nest += 1
+    # 넓은 윤곽(포디엄 + 탑): 큰 단지 전체를 탑 높이로 세우면 거대한 벽이 되므로 가운데만 탑, 나머지는 낮은 포디엄
+    extra = []
+    for r in res:
+        if r['a'] < 6000 or r['h'] < 60: continue
+        p = r['p']; g = Polygon([(p[i], p[i + 1]) for i in range(0, len(p), 2)]); tgt = min(2600.0, r['a'] * 0.3); lo_, hi_ = 0.0, r['ir']
+        for _ in range(14):
+            m = (lo_ + hi_) / 2; t = g.buffer(-m, join_style=2)
+            if t.is_empty or t.area < tgt: hi_ = m
+            else: lo_ = m
+        t = g.buffer(-lo_, join_style=2)
+        if t.geom_type != 'Polygon' or t.is_empty: continue
+        t = t.simplify(0.8); ring = list(t.exterior.coords)[:-1]
+        if not t.exterior.is_ccw: ring = ring[::-1]
+        extra.append({**r, 'p': [round(v, 1) for xy in ring for v in xy], 'a': round(t.area), 'ir': round(min(r['ir'], 12), 1)}); r['h'] = round(18 + 10 * (r['a'] % 7) / 7, 1)
+    res += extra; print('podium+tower', len(extra))
+    print('shadow heights', nest, 'over 100 m', sum(1 for r in res if r['h'] > 100))
 print('buildings', len(res), 'tile', sum(r['r'] for r in res))
 # ── 숲·나무: 항공사진의 짙은 초록(밭·잔디보다 어둡고 거친 곳)
 r_, g_, b_ = [im18[..., k].astype(np.int16) for k in range(3)]
@@ -115,12 +169,33 @@ if len(trees) > C.get('tcap', 16000):
     idx = rng.choice(len(trees), C.get('tcap', 16000), replace=False); trees = [trees[i] for i in sorted(idx)]
 print('trees', len(trees))
 out['bld'] = res; out['trees'] = trees
+if WM is not None:   # 배: 물 위의 밝은 덩어리(모나코와 같은 방식)
+    Hh, Ww = im18.shape[:2]; lon_c = (np.arange(Ww) / 256 + M18.x0) / M18.n * 360 - 180; lat_r = np.degrees(np.arctan(np.sinh(np.pi * (1 - 2 * (np.arange(Hh) / 256 + M18.y0) / M18.n))))
+    mxp = ((lon_c + 180) / 360 * MO.n - MO.x0) * 256; myp = ((1 - np.arcsinh(np.tan(np.radians(lat_r))) / np.pi) / 2 * MO.n - MO.y0) * 256
+    w18 = cv2.remap(WM, np.broadcast_to(mxp[None, :], (Hh, Ww)).astype(np.float32), np.broadcast_to(myp[:, None], (Hh, Ww)).astype(np.float32), cv2.INTER_NEAREST)
+    w18 = cv2.dilate((w18 > 0.5).astype(np.uint8), np.ones((7, 7), np.uint8))
+    def boats_from(im, M, wmask, mp, minL):
+        R_, G_, B_ = [im[..., k].astype(np.int16) for k in range(3)]; V = np.maximum(np.maximum(R_, G_), B_); mn = np.minimum(np.minimum(R_, G_), B_)
+        k5 = max(3, int(round(1.1 / mp)) | 1)
+        br = ((V > 120) & (V - mn < 70) & (wmask > 0)).astype(np.uint8); br = cv2.morphologyEx(br, cv2.MORPH_OPEN, np.ones((k5, k5), np.uint8))
+        n, lab, st, _ = cv2.connectedComponentsWithStats(br, 8); rs = []
+        for k in range(1, n):
+            a = st[k, 4] * mp * mp
+            if a < 10 or a > 9000: continue
+            ys, xs2 = np.nonzero(lab[st[k, 1]:st[k, 1] + st[k, 3], st[k, 0]:st[k, 0] + st[k, 2]] == k)
+            (cx, cy), (w_, h_), ang = cv2.minAreaRect(np.stack([xs2 + st[k, 0], ys + st[k, 1]], 1).astype(np.float32))
+            if w_ < h_: w_, h_ = h_, w_; ang += 90
+            L, Wd = w_ * mp, h_ * mp
+            if L < minL or a / (L * Wd + 1e-6) < 0.5 or Wd < 1.6 or L / Wd < 1.8: continue
+            x, z = M.px2w(cx, cy); rs.append([round(x, 1), round(z, 1), round(L, 1), round(Wd, 1), round(math.radians(ang) % math.pi, 3)])
+        return rs
+    out['boats'] = boats_from(im18, M18, w18, mpp18, 6); print('boats', len(out['boats']))
 json.dump(out, open(f'{repo}/gp/{TRK}.json', 'w'), separators=(',', ':'))
 # ── 텍스처: 핵심(esri18), 중간(esri16), 먼 곳(esri13)
 def tex(M, img, half, size, path, q):
     xs = np.linspace(-half, half, size); gx, gz = np.meshgrid(xs, xs); ch = [sample(img[..., k], M, gx, gz) for k in range(3)]
     Image.fromarray(np.clip(np.stack(ch, -1), 0, 255).astype(np.uint8)).save(path, quality=q)
-pre = {'silverstone': 'gb', 'mexico': 'mx', 'austria': 'at'}[TRK]
+pre = {'silverstone': 'gb', 'mexico': 'mx', 'austria': 'at', 'spa': 'be', 'abudhabi': 'ad', 'singapore': 'sg'}[TRK]
 tex(M18, im18, C['core'], 4096, f'{repo}/tex/{pre}_core.jpg', 86)
 tex(M16, np.array(Image.open(IMG('esri16')).convert('RGB')), C['mid'], 2048, f'{repo}/tex/{pre}_sat.jpg', 86)
 tex(M13, np.array(Image.open(IMG('esri13')).convert('RGB')), C['far'], 1024, f'{repo}/tex/{pre}_far.jpg', 86)
