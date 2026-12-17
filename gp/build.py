@@ -78,25 +78,53 @@ for k, c in enumerate(cs):
     if a < 18: continue
     ring = cv2.approxPolyDP(c, 1.1 if oz >= 18 else 0.8, True)[:, 0, :]
     if len(ring) < 3: continue
-    p = Polygon([MO.px2w(float(q[0]) + 0.5, float(q[1]) + 0.5) for q in ring])
+    holes = []
+    if C.get('bsplit') and a > C['bsplit']:   # 큰 건물은 안마당(구멍)도 살림
+        j = hier[0][k][2]
+        while j != -1:
+            if cv2.contourArea(cs[j]) * mpp * mpp > 150:
+                hr = cv2.approxPolyDP(cs[j], 0.8, True)[:, 0, :]
+                if len(hr) >= 3: holes.append([MO.px2w(float(q[0]) + 0.5, float(q[1]) + 0.5) for q in hr])
+            j = hier[0][j][0]
+    p = Polygon([MO.px2w(float(q[0]) + 0.5, float(q[1]) + 0.5) for q in ring], holes)
     if not p.is_valid: p = p.buffer(0)
     for g in (p.geoms if hasattr(p, 'geoms') else [p]):
         if g.geom_type == 'Polygon' and g.area > 18: polys.append(g)
 corridor = line.buffer(14, cap_style=2); IMG = lambda n: next(f for f in (RAW + '/' + n.replace('esri', 'wb') + '.png', RAW + f'/{n}_dc.png', RAW + f'/{n}.png') if os.path.exists(f))   # 구름 없는 과거판(wb), 구름을 지운 사진(_dc), 원본 순
 im18 = np.array(Image.open(IMG('esri18')).convert('RGB'))
 res = []; ST = C.get('style', {})
+def split_big(g):   # 큰 건물 덩어리(전시장 단지처럼 여러 동이 붙은 윤곽): 트랙 둘레를 잘라 내고, 구멍이 없고 작아질 때까지 반으로 나눔
+    from shapely.geometry import box
+    done, stack = [], [g]
+    while stack:
+        q = stack.pop()
+        if q.is_empty: continue
+        if q.geom_type != 'Polygon': stack.extend(x for x in getattr(q, 'geoms', []) if x.geom_type == 'Polygon'); continue
+        if q.area < 30: continue
+        if len(q.interiors) == 0 and q.area < C.get('bsplitMax', 3600): done.append(q); continue
+        x0, y0, x1, y1 = q.bounds
+        if x1 - x0 > y1 - y0: m_ = (x0 + x1) / 2; stack += [q.intersection(box(x0 - 1, y0 - 1, m_, y1 + 1)), q.intersection(box(m_, y0 - 1, x1 + 1, y1 + 1))]
+        else: m_ = (y0 + y1) / 2; stack += [q.intersection(box(x0 - 1, y0 - 1, x1 + 1, m_)), q.intersection(box(x0 - 1, m_, x1 + 1, y1 + 1))]
+    return done
+work = []
 for k, g in enumerate(polys):
+    if C.get('bsplit') and g.area > C['bsplit']: work += [(k, q, g.area) for q in split_big(g.difference(line.buffer(C.get('bcut', 22), cap_style=2)))]
+    else: work.append((k, g, None))
+for k, g, pa in work:
     if g.intersects(corridor):
         g = g.difference(corridor)
         if g.is_empty or g.geom_type != 'Polygon' or g.area < 25: continue
     g = g.simplify(0.5)
+    if C.get('bfar') and line.distance(g) > C['bfar'][0]:   # 트랙에서 먼 건물: 작은 것은 빼고 윤곽도 굵게만(멀리서는 사진과 덩어리만 보임)
+        if g.area < C['bfar'][1]: continue
+        g2 = g.simplify(C['bfar'][2]); g = g2 if g2.geom_type == 'Polygon' and not g2.is_empty and g2.is_valid else g
     pts = np.array([M18.w2px(x, z) for x, z in g.exterior.coords], np.int32); x0, y0 = np.maximum(pts.min(0), 0); x1, y1 = pts.max(0)
     if x1 <= x0 or y1 <= y0 or x0 >= im18.shape[1] - 1 or y0 >= im18.shape[0] - 1: continue   # 사진 범위 밖
     mk = np.zeros((max(1, y1 - y0 + 1), max(1, x1 - x0 + 1)), np.uint8); cv2.fillPoly(mk, [pts - [x0, y0]], 1); sub = im18[y0:y1 + 1, x0:x1 + 1]; mk = mk[:sub.shape[0], :sub.shape[1]]
     px = sub[mk > 0]; med = np.median(px, 0) if len(px) > 3 else np.array([150, 150, 150])
     red = ((px[:, 0].astype(int) - px[:, 2] > 28) & (px[:, 0].astype(int) > px[:, 1] + 8)).mean() if len(px) > 3 else 0
     if C.get('bgreen') and len(px) > 3 and ((px[:, 1].astype(int) > px[:, 0] + 5) & (px[:, 1].astype(int) > px[:, 2] + 5)).mean() > C['bgreen']: continue   # 지도에는 있지만 사진에서는 풀밭인 윤곽(사진보다 나중에 지은 건물)은 뺌
-    a = g.area; hv = ((k * 2654435761) % 1000) / 1000; tile = red > 0.35 and a < 1200
+    a = pa or g.area; hv = ((k * 2654435761) % 1000) / 1000; tile = red > 0.35 and a < 1200
     h = (5.5 + 2.5 * hv) if a < 140 else (6.5 + 3.5 * hv) if a < 450 else (8 + 5 * hv) if a < 2500 else (10 + 6 * hv)
     h *= ST.get('hmul', 1.0)
     ring = list(g.exterior.coords)[:-1]
@@ -106,7 +134,8 @@ for k, g in enumerate(polys):
         mm = (lo + hi) / 2
         if g.buffer(-mm).is_empty: hi = mm
         else: lo = mm
-    res.append({'p': [round(v, 1) for xy in ring for v in xy], 'h': round(h, 1), 'r': 1 if tile else 0, 'c': [int(v) for v in med], 'ir': round(lo, 1), 'a': round(a), 'o': 0, 'k': 1})
+    res.append({'p': [round(v, 1) for xy in ring for v in xy], 'h': round(h, 1), 'r': 1 if tile else 0, 'c': [int(v) for v in med], 'ir': round(lo, 1), 'a': round(a), 'o': 0, 'k': 1}); 
+    if pa: res[-1]['g'] = k
 if C.get('shadow'):   # 고층 도시: 항공사진 그림자 길이로 높이(그림자 쪽 변에서 해 반대 방향 광선의 어두운 구간)
     SH = C['shadow']; az = math.radians(SH['az']); sx_, sy_ = math.sin(az), -math.cos(az); dark = im18.max(2) < SH.get('dark', 55); Hh, Wh = dark.shape
     lab = np.zeros((Hh, Wh), np.int32); rings = []
@@ -195,6 +224,7 @@ if WM is not None:   # 배: 물 위의 밝은 덩어리(모나코와 같은 방�
     mxp = ((lon_c + 180) / 360 * MO.n - MO.x0) * 256; myp = ((1 - np.arcsinh(np.tan(np.radians(lat_r))) / np.pi) / 2 * MO.n - MO.y0) * 256
     w18 = cv2.remap(WM, np.broadcast_to(mxp[None, :], (Hh, Ww)).astype(np.float32), np.broadcast_to(myp[:, None], (Hh, Ww)).astype(np.float32), cv2.INTER_NEAREST)
     w18 = cv2.dilate((w18 > 0.5).astype(np.uint8), np.ones((7, 7), np.uint8))
+    nw_, lw_, sw_, _ = cv2.connectedComponentsWithStats(w18, 8); wbig = (sw_[:, 4] * mpp18 * mpp18 > 60000)[lw_]; wbig[lw_ == 0] = False
     def boats_from(im, M, wmask, mp, minL):
         R_, G_, B_ = [im[..., k].astype(np.int16) for k in range(3)]; V = np.maximum(np.maximum(R_, G_), B_); mn = np.minimum(np.minimum(R_, G_), B_)
         k5 = max(3, int(round(1.1 / mp)) | 1)
@@ -207,7 +237,8 @@ if WM is not None:   # 배: 물 위의 밝은 덩어리(모나코와 같은 방�
             (cx, cy), (w_, h_), ang = cv2.minAreaRect(np.stack([xs2 + st[k, 0], ys + st[k, 1]], 1).astype(np.float32))
             if w_ < h_: w_, h_ = h_, w_; ang += 90
             L, Wd = w_ * mp, h_ * mp
-            if L < minL or a / (L * Wd + 1e-6) < 0.5 or Wd < 1.6 or L / Wd < 1.8: continue
+            if L < minL or a / (L * Wd + 1e-6) < 0.5 or Wd < 1.6 or L / Wd < 1.8 or L / Wd > 9: continue   # 길쭉하기만 한 것은 잔교
+            if wbig is not None and not wbig[min(Hh - 1, int(cy)), min(Ww - 1, int(cx))]: continue   # 연못·수로처럼 작은 물 위의 밝은 덩어리는 배가 아님
             x, z = M.px2w(cx, cy); rs.append([round(x, 1), round(z, 1), round(L, 1), round(Wd, 1), round(math.radians(ang) % math.pi, 3)])
         return rs
     out['boats'] = boats_from(im18, M18, w18, mpp18, 6); print('boats', len(out['boats']))
@@ -236,6 +267,7 @@ if C.get('mirror'):   # 거울 서킷(피트가 진행 방향 왼쪽): 자료 �
     if 'boats' in out: out['boats'] = [[-b[0], b[1], b[2], b[3], round((math.pi - b[4]) % math.pi, 3)] for b in out['boats']]
     if 'lamps' in out: out['lamps'] = [[-l[0]] + l[1:] for l in out['lamps']]
     if 'via' in out: out['via'] = [{'w': v['w'], 'p': [[-p[0], p[1], p[2]] for p in v['p']]} for v in out['via']]
+if os.path.exists(f'{repo}/gp/extra_{TRK}.json'): out.update(json.load(open(f'{repo}/gp/extra_{TRK}.json')))   # 손으로 만든 추가 자료(랜드마크 윤곽 등)
 json.dump(out, open(f'{repo}/gp/{TRK}.json', 'w'), separators=(',', ':'))
 # ── 텍스처: 핵심(esri18), 중간(esri16), 먼 곳(esri13)
 def tex(M, img, half, size, path, q):
@@ -256,4 +288,18 @@ pre = {'silverstone': 'gb', 'mexico': 'mx', 'austria': 'at', 'spa': 'be', 'abudh
 tex(M18, im18, C['core'], 4096, f'{repo}/tex/{pre}_core.jpg', 86)
 tex(M16, np.array(Image.open(IMG('esri16')).convert('RGB')), C['mid'], 2048, f'{repo}/tex/{pre}_sat.jpg', 86)
 tex(M13, np.array(Image.open(IMG('esri13')).convert('RGB')), C['far'], 1024, f'{repo}/tex/{pre}_far.jpg', 86)
+mppo = abs(MO.px2w(1000, 0)[0] - MO.px2w(0, 0)[0]) / 1000
+if C.get('roads'):   # 도로 덮개: 지도 그림의 도로 색 → 도로 가장자리까지의 부호 있는 거리(±16 m, 8비트). 페이지가 흐린 항공사진 위에 또렷한 아스팔트와 가장자리 선으로 덧그림
+    RH = C['roads']; rc = lambda c, t: (np.abs(om - np.array(c, np.int16)).sum(2) <= t)
+    rd = (rc((232, 146, 162), 24) | rc((249, 178, 156), 22) | rc((252, 214, 164), 22) | rc((247, 250, 191), 18) | rc((255, 255, 255), 6)).astype(np.uint8)
+    rd = cv2.morphologyEx(cv2.morphologyEx(rd, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    n_, lab, st, _ = cv2.connectedComponentsWithStats(rd); dtp = cv2.distanceTransform(rd, cv2.DIST_L2, 3); mxd = np.zeros(n_, np.float32); np.maximum.at(mxd, lab.ravel(), dtp.ravel())
+    keep = (st[:, 4] >= 260) & (st[:, 4] / (mxd * mxd + 1) > 36); keep[0] = False; rd = keep[lab].astype(np.uint8)   # 글자 테두리처럼 짧고 뭉툭한 흰 얼룩은 버림
+    trk = np.ones(rd.shape, np.uint8); cv2.polylines(trk, [np.array([MO.w2px(x, z) for x, z in TP], np.int32)], True, 0, 1)
+    sd = np.minimum((cv2.distanceTransform(rd, cv2.DIST_L2, 5) - cv2.distanceTransform(1 - rd, cv2.DIST_L2, 5)) * mppo, cv2.distanceTransform(trk, cv2.DIST_L2, 5) * mppo - C.get('roadGap', 15)).astype(np.float32)
+    SZ = 2048; (xa, ya), (xb, yb) = MO.w2px(-RH, -RH), MO.w2px(RH, RH); px_, py_ = np.meshgrid(np.linspace(xa, xb, SZ), np.linspace(ya, yb, SZ))
+    g_ = cv2.remap(sd, px_.astype(np.float32), py_.astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=-16)
+    q_ = np.clip(np.round(128 + g_ * 8), 0, 255).astype(np.uint8)
+    if C.get('mirror'): q_ = np.ascontiguousarray(q_[:, ::-1])
+    Image.fromarray(q_).save(f'{repo}/tex/{pre}_road.png'); print('roads', round(float((q_ > 128).mean()) * 100, 1), '% of', 2 * RH, 'm square')
 print('done')
