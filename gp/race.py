@@ -1,8 +1,8 @@
 # 2025 결승 랩 기록(TracingInsights/2025, 랩별 시간·타이어·피트·트랙 상태)을 페이지 RACES 형식으로 변환
-# usage: python3 gp/race.py "<GP 폴더 이름>" <out.json>
-import sys, json, urllib.request, urllib.parse
+# usage: [YEAR=2026] python3 gp/race.py "<GP 폴더 이름>" <out.json>
+import sys, os, json, urllib.request, urllib.parse
 gp, out = sys.argv[1], sys.argv[2]
-base = 'https://raw.githubusercontent.com/TracingInsights/2025/main/' + urllib.parse.quote(gp) + '/Race/'
+base = 'https://raw.githubusercontent.com/TracingInsights/' + os.environ.get('YEAR', '2025') + '/main/' + urllib.parse.quote(gp) + '/Race/'   # YEAR=2026: 2025년에 열리지 않은 서킷(마드리드)
 get = lambda u: json.loads(urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'race-fetch/1.0'}), timeout=60).read())
 drivers = get(base + 'drivers.json')['drivers']
 TY = {'SOFT': 'S', 'MEDIUM': 'M', 'HARD': 'H', 'INTERMEDIATE': 'I', 'WET': 'W'}

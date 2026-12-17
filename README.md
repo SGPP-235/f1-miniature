@@ -3,7 +3,8 @@
 실사 미니어처 디오라마 느낌으로 F1 서킷을 보여주는 웹페이지입니다. 2027 시즌 캘린더 순서로 트랙을 고르고, 2025 그랑프리가 어떻게 진행됐는지 다시보기로 살펴볼 수 있습니다. 직접 주행은 보조 모드입니다.
 
 - 게시 페이지: https://sgpp-235.github.io/f1-miniature/ (main 브랜치에서 GitHub Pages로 자동 배포)
-- 완성된 트랙: 바레인(2025 바레인 GP 다시보기), 스즈카 R4(2025 일본 GP 다시보기), 모나코(2025 모나코 GP 다시보기, 의무 2회 피트)
+- 완성된 트랙(2025 그랑프리 다시보기): 바레인, 스즈카, 모나코, 영국(실버스톤), 오스트리아, 벨기에(스파), 이탈리아(몬차), 싱가포르, 미국(오스틴), 멕시코시티, 라스베이거스, 아부다비. 스페인(마드리드)은 2026년에 문을 연 서킷이라 2026 첫 경기 다시보기
+- 야간에 열리는 경기(바레인, 싱가포르, 라스베이거스, 아부다비)는 밤 화면으로, 나머지는 낮 화면으로 열립니다(낮/밤 버튼으로 전환)
 
 ## 그래픽
 
@@ -28,7 +29,7 @@
 
 ```
 python3 -m http.server 8000
-# http://localhost:8000/#bahrain, #suzuka, #monaco, #lasvegas
+# http://localhost:8000/#bahrain, #suzuka, #monaco, #silverstone, #austria, #spa, #monza, #spain, #singapore, #austin, #mexico, #lasvegas, #abudhabi
 ```
 
 ## 조작
@@ -55,6 +56,7 @@ python3 -m http.server 8000
 | `bh/*.py` | 바레인 항공사진·지도 타일과 건물·나무 자료 생성 스크립트(결과는 `jp/bahrain.json`의 `city` 항목과 `tex/bh_*.jpg`) |
 | `mc/monaco.json` | 모나코 지형(DEM), 먼 산, 부두, 건물 윤곽·높이·지붕 종류, 나무, 요트 배치, 출발선 기준 중심선과 고저 |
 | `mc/*.py` | 모나코 데이터 생성 스크립트: 타일 모자이크(`tiles.py`), 지도 색으로 건물 윤곽 벡터화(`vector.py`), 출발선 재정렬과 고저(`track.py`), 그림자 길이로 건물 높이 추정(`build_bld*.py`), 묶기(`build_data.py`) |
+| `gp/*.json`, `gp/*.py` | 실버스톤 이후 서킷 공통 파이프라인: 설정(`cfg.py`, 출발선 `start.json`), 타일 받기(`tiles.py`), 자료 묶음과 사진 텍스처 생성(`build.py` → `gp/<id>.json`, `tex/<나라>_core·sat·far.jpg`), 랩 기록 변환(`race.py`). 싱가포르·오스틴처럼 피트가 진행 방향 왼쪽인 서킷은 좌우로 뒤집어 만들고 화면에서 다시 뒤집습니다(`mirror`) |
 | `work/` | 바레인 보조 코스 선형 추출(위키미디어 공용 SVG 기반) |
 | `logos/`, `models/`, `env.jpg` | 팀 로고, 바위·관목 모델, 환경 조명 |
 | `tools/` | Playwright 검사 스크립트(`npm install` 후 저장소 루트에서 `node tools/race.mjs` 등 실행). `tools/view.mjs`는 후처리 없이 원하는 카메라 위치에서 바로 렌더해 보는 도구 |
@@ -62,7 +64,8 @@ python3 -m http.server 8000
 ## 데이터 출처
 
 - 서킷 중심선: bacinger/f1-circuits GeoJSON
-- 랩 데이터: TracingInsights 2025
+- 랩 데이터: TracingInsights 2025 (마드리드는 2026)
+- 실버스톤 이후 서킷의 항공사진: Esri World Imagery, 건물 윤곽·도로: © OpenStreetMap contributors (ODbL), 지형 고도: Mapzen Terrain Tiles. 마드리드 항공사진은 개장 전 공사 중 모습이라 발데베바스 구간의 땅은 색을 다듬어 표현했습니다
 - 스즈카 항공사진과 DEM: 일본 국토지리원(GSI) 지리원 타일
 - 바레인 위성사진: Sentinel-2 cloudless 2020 by EOX IT Services GmbH (CC BY 4.0, Copernicus Sentinel data 2020), 항공사진: Esri World Imagery, 건물 윤곽: © OpenStreetMap contributors (ODbL)
 - 바레인 보조 코스: Wikimedia Commons `Bahrain_International_Circuit--Grand_Prix_Layout.svg`

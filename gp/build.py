@@ -10,6 +10,7 @@ repo = sys.argv[1]; C = TR[TRK]; S = json.load(open(os.path.join(HERE := os.path
 M18 = Mosaic(RAW + '/esri18.json'); M16 = Mosaic(RAW + '/esri16.json'); M13 = Mosaic(RAW + '/esri13.json'); MD = Mosaic(RAW + '/dem15.json'); MF = Mosaic(RAW + '/dem11.json')
 # ── 중심선: 출발선 위치로 돌림(진행 방향 유지)
 P = [ll2w(*c) for c in COORDS[:-1]]; sx, sz = M18.px2w(*S['px'])
+if C.get('rev'): P = P[::-1]   # 공개 중심선이 실제 진행 방향과 반대인 서킷
 best = (1e18, 0, 0)
 for i in range(len(P)):
     a, b = P[i], P[(i + 1) % len(P)]; dx, dz = b[0] - a[0], b[1] - a[1]; L2 = dx * dx + dz * dz
@@ -36,9 +37,16 @@ if C.get('dflat'): h = cv2.GaussianBlur(h.astype(np.float32), (0, 0), C['dflat']
 oz = C['osmz']; MO = Mosaic(RAW + f'/osm{oz}.json'); om = np.array(Image.open(RAW + f'/osm{oz}.png').convert('RGB')).astype(np.int16)
 WM = None
 if C.get('water'):   # 바다·운하·마리나: 지도 그림의 물 색
-    WM = (np.abs(om - np.array((170, 211, 223), np.int16)).sum(2) <= 20).astype(np.uint8); WM = cv2.morphologyEx(WM, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)); WM = cv2.morphologyEx(WM, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8)).astype(np.float32)   # 잔교·폰툰(좁은 땅)은 물로: 사진이 수면 위에 그대로 보임
+    WM = (np.abs(om - np.array((170, 211, 223), np.int16)).sum(2) <= 20).astype(np.uint8)
+    lab = ((om[..., 2] - om[..., 0] >= 12) & (om[..., 2] >= om[..., 1]) & (om[..., 0] > 150)) | ((om[..., 2] - om[..., 0] > 60) & (om[..., 2] > 180))   # 물 위에 쓰인 지명 글자(파란 글씨와 흰 테두리)는 땅이 아님
+    WM = (WM | (lab & (cv2.dilate(WM, np.ones((25, 25), np.uint8)) > 0)).astype(np.uint8)); WM = cv2.morphologyEx(WM, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)); WM = cv2.morphologyEx(WM, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8)).astype(np.float32)   # 잔교·폰툰(좁은 땅)은 물로: 사진이 수면 위에 그대로 보임
     IN = np.ones_like(WM); IN[0, :] = IN[-1, :] = IN[:, 0] = IN[:, -1] = 0   # 지도 그림 범위 밖(가장자리 화소가 늘어나는 곳)은 물로 보지 않음
     ins = sample(IN, MO, gx, gz) > 0.99; wd = ((sample(WM, MO, gx, gz) > 0.5) & ins) | (~ins & (sample(D15, MD, gx, gz) < 0.5))   # 지도 범위 밖은 해발 고도로
+    if C.get('via'):   # 고가도로 밑은 양옆이 물이면 물로(지도 그림의 다리가 둑처럼 솟지 않게)
+        vm = np.zeros((NG, NG), np.uint8); cs = SZ / (NG - 1)
+        for v in C['via']:
+            pts = np.array([[(p[0] + SZ / 2) / cs, (p[1] + SZ / 2) / cs] for p in v['p']]); cv2.polylines(vm, [np.round(pts).astype(np.int32)], False, 1, max(1, int(round((v['w'] + 12) / cs))))
+        near = cv2.dilate((wd & (vm == 0)).astype(np.uint8), np.ones((9, 9), np.uint8)); wd = wd | ((vm > 0) & (near > 0))
     h = np.where(wd, -5.0, np.maximum(h, 0.6)); print('water cells', int(wd.sum()))   # 물은 깊게: 해안 경사면이 수면 위로 거의 안 보이게
 out = {'lon0': LON0, 'lat0': LAT0, 'H0': H0, 'coords': coords}
 out['dem'] = {'n': NG, 'S': SZ, 'b': base64.b64encode(np.clip((h + 60) * 20, 0, 65535).astype('<u2').tobytes()).decode()}
@@ -87,6 +95,7 @@ for k, g in enumerate(polys):
     mk = np.zeros((max(1, y1 - y0 + 1), max(1, x1 - x0 + 1)), np.uint8); cv2.fillPoly(mk, [pts - [x0, y0]], 1); sub = im18[y0:y1 + 1, x0:x1 + 1]; mk = mk[:sub.shape[0], :sub.shape[1]]
     px = sub[mk > 0]; med = np.median(px, 0) if len(px) > 3 else np.array([150, 150, 150])
     red = ((px[:, 0].astype(int) - px[:, 2] > 28) & (px[:, 0].astype(int) > px[:, 1] + 8)).mean() if len(px) > 3 else 0
+    if C.get('bgreen') and len(px) > 3 and ((px[:, 1].astype(int) > px[:, 0] + 5) & (px[:, 1].astype(int) > px[:, 2] + 5)).mean() > C['bgreen']: continue   # 지도에는 있지만 사진에서는 풀밭인 윤곽(사진보다 나중에 지은 건물)은 뺌
     a = g.area; hv = ((k * 2654435761) % 1000) / 1000; tile = red > 0.35 and a < 1200
     h = (5.5 + 2.5 * hv) if a < 140 else (6.5 + 3.5 * hv) if a < 450 else (8 + 5 * hv) if a < 2500 else (10 + 6 * hv)
     h *= ST.get('hmul', 1.0)
@@ -165,8 +174,20 @@ for py, px_ in zip(jy[sel], jx[sel]):
     x, z = M18.px2w(float(px_), float(py)); dl = line.distance(Point(x, z))
     if dl < 13 or dl > C.get('tmax', 900): continue
     trees.append([round(x, 1), round(z, 1), round(2.6 + rng.random() * 1.6, 1), 0])
+for sf in C.get('soften', []):   # 다듬은 부지에는 사진에 나무가 없으므로 작은 숲을 흩어 심음(트랙에서 22 m 이상)
+    pg = Polygon(sf['poly']); bx0, bz0, bx1, bz1 = pg.bounds; rt = np.random.default_rng(23); nt = 0
+    for _ in range(sf.get('groves', 0)):
+        cx_, cz_ = rt.uniform(bx0, bx1), rt.uniform(bz0, bz1)
+        for _ in range(int(rt.integers(5, 16))):
+            x, z = cx_ + rt.normal(0, 14), cz_ + rt.normal(0, 14)
+            if pg.contains(Point(x, z)) and line.distance(Point(x, z)) > 22: trees.append([round(x, 1), round(z, 1), round(2.2 + rt.random() * 1.4, 1), 0]); nt += 1
+    print('planted', nt)
+print('tree candidates', len(trees))
 if len(trees) > C.get('tcap', 16000):
-    idx = rng.choice(len(trees), C.get('tcap', 16000), replace=False); trees = [trees[i] for i in sorted(idx)]
+    pw = None
+    if C.get('tnear'):   # 숲속 서킷: 트랙 가까운 나무를 먼저 남김(멀수록 성기게)
+        dl = np.array([line.distance(Point(t[0], t[1])) for t in trees]); pw = np.clip(1.0 - (dl - C['tnear']) / (C.get('tmax', 900) - C['tnear']) * 0.75, 0.25, 1.0); pw /= pw.sum()
+    idx = rng.choice(len(trees), C.get('tcap', 16000), replace=False, p=pw); trees = [trees[i] for i in sorted(idx)]
 print('trees', len(trees))
 out['bld'] = res; out['trees'] = trees
 if WM is not None:   # 배: 물 위의 밝은 덩어리(모나코와 같은 방식)
@@ -190,12 +211,48 @@ if WM is not None:   # 배: 물 위의 밝은 덩어리(모나코와 같은 방�
             x, z = M.px2w(cx, cy); rs.append([round(x, 1), round(z, 1), round(L, 1), round(Wd, 1), round(math.radians(ang) % math.pi, 3)])
         return rs
     out['boats'] = boats_from(im18, M18, w18, mpp18, 6); print('boats', len(out['boats']))
+if C.get('lamps'):   # 가로등: 지도 그림의 도로 색(간선·일반 도로) 가운데를 약 30 m 간격으로. 밤 풍경의 도시 불빛과 바닥 조명에 씀
+    rc = lambda c, t: (np.abs(om - np.array(c, np.int16)).sum(2) <= t)
+    big = rc((232, 146, 162), 24) | rc((249, 178, 156), 22) | rc((252, 214, 164), 22); small = rc((247, 250, 191), 18) | rc((255, 255, 255), 6)
+    road = cv2.morphologyEx((big | small).astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8)); dt = cv2.distanceTransform(road, cv2.DIST_L2, 3) * mpp
+    cell = max(4, int(round(C.get('lampStep', 30) / mpp))); Hh, Ww = road.shape; lamps = []; R2 = C.get('lampR', 2600)
+    for y0 in range(0, Hh - cell, cell):
+        blk = dt[y0:y0 + cell]
+        for x0 in range(0, Ww - cell, cell):
+            sub = blk[:, x0:x0 + cell]; k = int(sub.argmax()); v = float(sub.flat[k])
+            if v < 2.6: continue
+            py, px = y0 + k // cell, x0 + k % cell; x, z = MO.px2w(px + 0.5, py + 0.5)
+            if x * x + z * z > R2 * R2 or line.distance(Point(x, z)) < 30: continue
+            lamps.append([round(x, 1), round(z, 1), 2 if big[py, px] else 1])
+    out['lamps'] = lamps; print('lamps', len(lamps), 'highway', sum(1 for l in lamps if l[2] == 2))
+if C.get('via'): out['via'] = [{'w': v['w'], 'p': [list(p) for p in v['p']]} for v in C['via']]
+if C.get('mirror'):   # 거울 서킷(피트가 진행 방향 왼쪽): 자료 전체를 좌우로 뒤집어 저장. 페이지가 마지막 화면을 다시 뒤집어 보여 줌
+    out['mir'] = 1; out['coords'] = [[round(2 * LON0 - c[0], 6), c[1]] for c in out['coords']]
+    for key in ('dem', 'far'):
+        n_ = out[key]['n']; a_ = np.frombuffer(base64.b64decode(out[key]['b']), '<u2').reshape(n_, n_)[:, ::-1]; out[key]['b'] = base64.b64encode(np.ascontiguousarray(a_).tobytes()).decode()
+    for r in out['bld']:
+        q = r['p']; ring = [(-q[i], q[i + 1]) for i in range(0, len(q), 2)][::-1]; r['p'] = [round(v, 1) for xy in ring for v in xy]
+    out['trees'] = [[-t[0]] + t[1:] for t in out['trees']]
+    if 'boats' in out: out['boats'] = [[-b[0], b[1], b[2], b[3], round((math.pi - b[4]) % math.pi, 3)] for b in out['boats']]
+    if 'lamps' in out: out['lamps'] = [[-l[0]] + l[1:] for l in out['lamps']]
+    if 'via' in out: out['via'] = [{'w': v['w'], 'p': [[-p[0], p[1], p[2]] for p in v['p']]} for v in out['via']]
 json.dump(out, open(f'{repo}/gp/{TRK}.json', 'w'), separators=(',', ':'))
 # ── 텍스처: 핵심(esri18), 중간(esri16), 먼 곳(esri13)
 def tex(M, img, half, size, path, q):
     xs = np.linspace(-half, half, size); gx, gz = np.meshgrid(xs, xs); ch = [sample(img[..., k], M, gx, gz) for k in range(3)]
-    Image.fromarray(np.clip(np.stack(ch, -1), 0, 255).astype(np.uint8)).save(path, quality=q)
-pre = {'silverstone': 'gb', 'mexico': 'mx', 'austria': 'at', 'spa': 'be', 'abudhabi': 'ad', 'singapore': 'sg'}[TRK]
+    a_ = np.clip(np.stack(ch, -1), 0, 255).astype(np.uint8)
+    for sf in C.get('soften', []):   # 항공사진이 공사 중일 때 찍힌 곳: 중장비 길과 흙더미를 뭉개고 마른 풀밭 색으로 눌러 줌
+        mpp = 2 * half / (size - 1); pts = np.array([[(x + half) / mpp, (z + half) / mpp] for x, z in sf['poly']], np.int32)
+        m = np.zeros((size, size), np.float32); cv2.fillPoly(m, [pts], 1.0); m = cv2.GaussianBlur(m, (0, 0), max(0.6, 10 / mpp))[..., None]
+        if m.max() < 0.01: continue
+        bl = cv2.GaussianBlur(a_, (0, 0), max(0.5, sf.get('sig', 9) / mpp)).astype(np.float32); rs = np.random.default_rng(11)
+        lo = cv2.resize(rs.normal(0, 1, (size // 24 + 2, size // 24 + 2)).astype(np.float32), (size, size), interpolation=cv2.INTER_CUBIC)[..., None]
+        mid = cv2.resize(rs.normal(0, 1, (size // 7 + 2, size // 7 + 2)).astype(np.float32), (size, size), interpolation=cv2.INTER_CUBIC)[..., None]
+        soft = bl * (1 - sf.get('k', 0.4)) + np.array(sf.get('tone', (150, 146, 104)), np.float32) * sf.get('k', 0.4) + lo * np.array((13, 11, 7), np.float32) + mid * np.array((6, 6, 4), np.float32) + rs.normal(0, 2.6, (size, size, 1)).astype(np.float32)
+        a_ = np.clip(a_ * (1 - m) + soft * m, 0, 255).astype(np.uint8)
+    if C.get('mirror'): a_ = np.ascontiguousarray(a_[:, ::-1])
+    Image.fromarray(a_).save(path, quality=q)
+pre = {'silverstone': 'gb', 'mexico': 'mx', 'austria': 'at', 'spa': 'be', 'abudhabi': 'ad', 'singapore': 'sg', 'monza': 'it', 'austin': 'us', 'madrid': 'es'}[TRK]
 tex(M18, im18, C['core'], 4096, f'{repo}/tex/{pre}_core.jpg', 86)
 tex(M16, np.array(Image.open(IMG('esri16')).convert('RGB')), C['mid'], 2048, f'{repo}/tex/{pre}_sat.jpg', 86)
 tex(M13, np.array(Image.open(IMG('esri13')).convert('RGB')), C['far'], 1024, f'{repo}/tex/{pre}_far.jpg', 86)
