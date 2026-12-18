@@ -2603,10 +2603,18 @@ function yasLand(d,B,R,H){ const D=d.T.data, S=D.sc, WX=x=>D.ox+x*S, WZ=z=>D.oz+
       lt.wrapS=THREE.RepeatWrapping; lt.repeat.set(3,1); const fm=new THREE.MeshStandardMaterial({map:lt,emissiveMap:lt,emissive:new THREE.Color('#ffffff'),emissiveIntensity:0,side:THREE.DoubleSide,roughness:0.2,metalness:0.5,envMapIntensity:1});
       const cone=new THREE.Mesh(new THREE.CylinderGeometry(RF*S+0.3,9,yTop-yBot,72,1,true),fm); cone.position.set(cx,(yTop+yBot)/2,cz); cone.receiveShadow=true; scene.add(cone); ANIM.push(()=>{ fm.emissiveIntensity=state.night?1.1:0; });
       NG(); B.add(C40,'#e4e8ea',cx,gy+2.0,cz,0,9.2,4.6,9.2);   /* 깔때기 밑 받침(바닥까지) */ B.add(new THREE.TorusGeometry(RF*S,0.7,8,72).rotateX(Math.PI/2).toNonIndexed(),'#e9d9d6',cx,yTop+0.2,cz,0,1,1,1); LAMPS.push([cx,cz,60,'rgb(80,70,60)',yTop-6,'#fff0d8',16]); }
+    /* 남쪽 날개 지붕의 페라리 방패(항공사진 위치: 데이터 (95,-1470), 높이 약 70 m, 방패 위쪽이 지붕 가운데를 향함). 지붕 곡면을 따라 붙인 그림 한 장 */
+    { const tex=new THREE.TextureLoader().load('tex/fw_logo.png'); tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=renderer.capabilities.getMaxAnisotropy();
+      const A=105.6*Math.PI/180, vx=-Math.cos(A), vz=-Math.sin(A), ux=-vz, uz=vx, LC=[95,-1470], HL=72, WL=HL, NU=24, NV=30, pos=[], uv=[], ix=[];
+      for(let j=0;j<=NV;j++) for(let i=0;i<=NU;i++){ const u=i/NU, v=j/NV, x=LC[0]+ux*(u-0.5)*WL+vx*(0.5-v)*HL, z=LC[1]+uz*(u-0.5)*WL+vz*(0.5-v)*HL; pos.push(WX(x),gy+hR(x,z)+0.12,WZ(z)); uv.push(u,1-v); }
+      for(let j=0;j<NV;j++) for(let i=0;i<NU;i++){ const a=j*(NU+1)+i; ix.push(a,a+NU+1,a+1,a+1,a+NU+1,a+NU+2); }
+      const lg=new THREE.BufferGeometry(); lg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); lg.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2)); lg.setIndex(ix); lg.computeVertexNormals();
+      const lm=new THREE.MeshStandardMaterial({map:tex,emissiveMap:tex,emissive:new THREE.Color('#ffffff'),emissiveIntensity:0,transparent:true,alphaTest:0.4,roughness:0.55,metalness:0,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,side:THREE.DoubleSide});
+      const lo=new THREE.Mesh(lg,lm); lo.receiveShadow=true; scene.add(lo); ANIM.push(()=>{ lm.emissiveIntensity=state.night?0.42:0; }); }
     /* 나무·지도 건물 비움, 밤에는 지붕 전체가 붉은 조명을 받음 */
     for(let x=F.cx-F.half;x<=F.cx+F.half;x+=26) for(let z=F.cz-F.half;z<=F.cz+F.half;z+=26) if(sdR(x,z)>-22) KEEP.push([WX(x),WZ(z),20]);
     (d.litH=d.litH||[]).push((x,z)=>{ const dx=(x-D.ox)/S, dz=(z-D.oz)/S; return fR(dx,dz)>-5?gy+hR(dx,dz)+2:-1e9; });
-    LAMPS.push([cx,cz,235,'rgb(196,92,80)',0]); for(const t of [-12,108,228]){ const a=t*Math.PI/180; LAMPS.push([cx+215*Math.cos(a),cz+215*Math.sin(a),185,'rgb(160,74,64)',0]); } }
+    LAMPS.push([cx,cz,235,'rgb(196,92,80)',0]); for(const t of [-14.4,105.6,225.6]){ const a=t*Math.PI/180; LAMPS.push([cx+215*Math.cos(a),cz+215*Math.sin(a),185,'rgb(160,74,64)',0]); } }
 }
 /* ── 싱가포르 마리나 베이: 마리나 베이 샌즈(휜 스카이파크와 벌어진 다리의 세 동), 싱가포르 플라이어, 에스플러네이드 두 지붕, 아트사이언스 뮤지엄,
       가든스 바이 더 베이 온실 두 동과 슈퍼트리. 위치는 지도 윤곽과 항공사진(데이터 좌표 m) ── */
