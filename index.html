@@ -176,6 +176,7 @@
   <button id="nightBtn" class="topbtn" type="button" aria-pressed="false" title="낮과 밤 바꾸기 (N)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.6"/><path d="M12 3v2.4M12 18.6V21M3 12h2.4M18.6 12H21M5.6 5.6l1.7 1.7M16.7 16.7l1.7 1.7M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7"/></svg><b>낮</b></button>
   <button id="styleBtn" class="topbtn" type="button" title="그래픽 스타일 바꾸기 (G)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 16.5l.8 2.2 2.2.8-2.2.8L19 22.5l-.8-2.2-2.2-.8 2.2-.8z"/></svg><b>실사</b></button>
   <button id="qualityBtn" class="topbtn" type="button" title="그래픽 품질 바꾸기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14a8 8 0 1 1 16 0"/><path d="M12 14l4.2-4.2"/><circle cx="12" cy="14" r="1.4"/></svg><b>자동</b></button>
+  <button id="soundBtn" class="topbtn" type="button" aria-pressed="false" title="주행 사운드 켜기/끄기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><g class="sndWaves" style="display:none"><path d="M16 9.5a4 4 0 0 1 0 5"/><path d="M18.5 7a7.5 7.5 0 0 1 0 10"/></g><path class="sndSlash" d="M16 9.5l5 5M21 9.5l-5 5"/></svg><b>소리</b></button>
 </nav>
 <aside id="drawer" class="glass" hidden aria-label="설정 메뉴">
   <h2>모드</h2>
@@ -4706,6 +4707,7 @@ function frame(now){
   } else postMat.uniforms.tColor.value=(state.night&&rt2)?rt2.texture:rt.texture;
   renderer.setRenderTarget(null); renderer.render(postScene,postCam);
   updateLabels();
+  updateEngineSound(dt);
 
   // HUD
   {
@@ -4929,6 +4931,106 @@ window.__trk=()=>track; window.__REC=REC; window.__sc=()=>scene; window.__props=
 window.__state=state; window.__RP=RP; window.__mode=setMode; window.__menu=toggleMenu; window.__reset=i=>resetCar(track.rawIdx[i]);
 window.__view=nextView; window.__corner=name=>{ const c=SUZUKA_CORNERS.find(x=>x.id===name||x.name===name); if(c) goCorner(c); return c; };
 window.__quality=setQuality; window.__perf=()=>({quality:QUALITY,autoScale,pr:PR,fpsEMA,drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles});
+/* ───────── 주행 사운드: WebAudio 합성 F1 엔진 (외부 파일 없음, 기본 꺼짐) ───────── */
+const SND={on:false,ctx:null,master:null,voices:[],noiseBuf:null,lastGear:0,prevV:0,accel:0};
+const GEAR_BOUNDS=[0,82,112,143,176,211,248,286,340];
+function gearRpm(kmh){ // HUD와 같은 기어 경계로 RPM 비율(0..1)과 기어를 구한다
+  let gear=1; while(gear<8&&kmh>=GEAR_BOUNDS[gear]) gear++;
+  if(kmh<3) return {gear:0,rpm:0.1};
+  const lo=GEAR_BOUNDS[gear-1],hi=GEAR_BOUNDS[gear];
+  return {gear,rpm:0.42+0.58*Math.min(1,Math.max(0,(kmh-lo)/(hi-lo)))};
+}
+function makeVoice(ctx,dest,noiseBuf){
+  const g=ctx.createGain(); g.gain.value=0;
+  const filt=ctx.createBiquadFilter(); filt.type='lowpass'; filt.frequency.value=900; filt.Q.value=0.7;
+  filt.connect(g); g.connect(dest);
+  const mk=(type,freq,vol)=>{ const o=ctx.createOscillator(); o.type=type; o.frequency.value=freq;
+    const og=ctx.createGain(); og.gain.value=vol; o.connect(og); og.connect(filt); o.start(); return o; };
+  const oscA=mk('sawtooth',110,0.5);    // 기본음
+  const oscB=mk('sawtooth',112,0.28);   // 살짝 디튠한 겹음
+  const oscC=mk('square',220,0.12);     // 2배음(배기 하모닉)
+  const oscSub=mk('triangle',55,0.35);  // 저음 몸통
+  const noise=ctx.createBufferSource(); noise.buffer=noiseBuf; noise.loop=true;
+  const bp=ctx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=1600; bp.Q.value=0.6;
+  const ng=ctx.createGain(); ng.gain.value=0.05;
+  noise.connect(bp); bp.connect(ng); ng.connect(filt); noise.start();
+  return {g,filt,oscA,oscB,oscC,oscSub,bp,ng,prevDist:0,gear:0};
+}
+function initSound(){
+  const AC=window.AudioContext||window.webkitAudioContext; if(!AC) return false;
+  const ctx=new AC(); SND.ctx=ctx;
+  const comp=ctx.createDynamicsCompressor();
+  comp.threshold.value=-18; comp.knee.value=18; comp.ratio.value=6;
+  comp.connect(ctx.destination);
+  SND.master=ctx.createGain(); SND.master.gain.value=0; SND.master.connect(comp);
+  const len=ctx.sampleRate*1.5, buf=ctx.createBuffer(1,len,ctx.sampleRate), ch=buf.getChannelData(0);
+  let last=0; for(let i=0;i<len;i++){ const w=Math.random()*2-1; last=(last+0.02*w)/1.02; ch[i]=(last*3+w*0.35)*0.6; }
+  SND.noiseBuf=buf;
+  SND.voices=[0,1,2,3].map(()=>makeVoice(ctx,SND.master,buf)); // 추적 차량 + 가까운 차량 최대 3대
+  return true;
+}
+function setSound(on){
+  const btn=document.getElementById('soundBtn');
+  if(on&&!SND.ctx&&!initSound()){ toast('이 브라우저는 소리를 지원하지 않습니다'); return; }
+  SND.on=on;
+  if(SND.ctx){
+    if(on) SND.ctx.resume();
+    SND.master.gain.setTargetAtTime(on?0.16:0,SND.ctx.currentTime,0.12);
+  }
+  if(btn){ btn.setAttribute('aria-pressed',on?'true':'false');
+    btn.querySelector('.sndWaves').style.display=on?'':'none';
+    btn.querySelector('.sndSlash').style.display=on?'none':''; }
+  toast(on?'주행 사운드 켜짐':'주행 사운드 꺼짐');
+}
+function driveVoice(voice,kmh,dist,dt,load,level){
+  const ctx=SND.ctx,t=ctx.currentTime;
+  const {gear,rpm}=gearRpm(kmh);
+  // 카메라 거리 변화로 도플러 근사(트랙사이드 통과 시 피치 하강)
+  let dop=1;
+  if(dt>0&&voice.prevDist>0){ const radial=(dist-voice.prevDist)/dt; dop=Math.min(1.14,Math.max(0.86,1-radial/343)); }
+  voice.prevDist=dist;
+  const f=(52+rpm*175)*dop;
+  const tau=gear!==voice.gear?0.018:0.045; voice.gear=gear; // 변속 순간 피치가 계단식으로 떨어짐
+  voice.oscA.frequency.setTargetAtTime(f,t,tau);
+  voice.oscB.frequency.setTargetAtTime(f*1.006+1.5,t,tau);
+  voice.oscC.frequency.setTargetAtTime(f*2.01,t,tau);
+  voice.oscSub.frequency.setTargetAtTime(f*0.5,t,tau);
+  voice.filt.frequency.setTargetAtTime(420+rpm*2800,t,0.06);
+  voice.bp.frequency.setTargetAtTime(900+rpm*2600,t,0.08);
+  voice.ng.gain.setTargetAtTime(0.03+rpm*0.1*load,t,0.08);
+  const att=Math.min(1,42/(42+dist)); // 가까울수록 크게
+  const vol=level*att*att*(0.35+0.65*rpm)*(0.55+0.45*load);
+  voice.g.gain.setTargetAtTime(vol,t,0.07);
+}
+function updateEngineSound(dt){
+  if(!SND.on||!SND.ctx||SND.ctx.state!=='running') return;
+  const kmh=Math.abs(state.v)*3.6*DISP;
+  if(dt>0){ const a=(Math.abs(state.v)-SND.prevV)/dt; SND.accel+=(Math.max(-14,Math.min(14,a))-SND.accel)*Math.min(1,dt*5); }
+  SND.prevV=Math.abs(state.v);
+  const load=Math.min(1,Math.max(0.25,0.62+SND.accel*0.05)); // 가속 중 더 거칠고 크게, 감속 시 잦아듦
+  const paused=mode==='replay'&&!RP.playing;
+  const focusDist=camera.position.distanceTo(focusP);
+  driveVoice(SND.voices[0],kmh,focusDist,dt,load,paused?0:1);
+  // 리플레이에서는 카메라에 가까운 다른 차량도 작게 겹쳐 들린다
+  const near=[];
+  if(mode==='replay'&&!paused){
+    for(const c of RP.cars){
+      if(c.done||!c.car.visible||c.code===RP.follow) continue;
+      const d=camera.position.distanceTo(c.car.position);
+      if(d<260) near.push({c,d});
+    }
+    near.sort((a,b)=>a.d-b.d);
+  }
+  for(let i=1;i<SND.voices.length;i++){
+    const n=near[i-1];
+    if(n) driveVoice(SND.voices[i],Math.abs(n.c.v||0)*3.6*DISP,n.d,dt,0.7,0.55);
+    else SND.voices[i].g.gain.setTargetAtTime(0,SND.ctx.currentTime,0.1);
+  }
+}
+document.getElementById('soundBtn').addEventListener('click',e=>{ setSound(!SND.on); e.currentTarget.blur(); });
+window.__sound=()=>({on:SND.on,ctx:SND.ctx?SND.ctx.state:null,voices:SND.voices.length,
+  freq:SND.voices[0]?Math.round(SND.voices[0].oscA.frequency.value):0,
+  gain:SND.voices[0]?+SND.voices[0].g.gain.value.toFixed(3):0});
 </script>
 </body>
 </html>
