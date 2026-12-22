@@ -177,7 +177,13 @@
   <button id="styleBtn" class="topbtn" type="button" title="그래픽 스타일 바꾸기 (G)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 16.5l.8 2.2 2.2.8-2.2.8L19 22.5l-.8-2.2-2.2-.8 2.2-.8z"/></svg><b>실사</b></button>
   <button id="qualityBtn" class="topbtn" type="button" title="그래픽 품질 바꾸기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14a8 8 0 1 1 16 0"/><path d="M12 14l4.2-4.2"/><circle cx="12" cy="14" r="1.4"/></svg><b>자동</b></button>
   <button id="soundBtn" class="topbtn" type="button" aria-pressed="false" title="주행 사운드 켜기/끄기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><g class="sndWaves" style="display:none"><path d="M16 9.5a4 4 0 0 1 0 5"/><path d="M18.5 7a7.5 7.5 0 0 1 0 10"/></g><path class="sndSlash" d="M16 9.5l5 5M21 9.5l-5 5"/></svg><b>소리</b></button>
+  <button id="fpsBtn" class="topbtn" type="button" aria-pressed="false" title="FPS 60초 측정 시작/취소"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V10M9.5 19V5M15 19v-8M20 19V7"/></svg><b id="fpsBtnLabel">FPS 측정</b></button>
 </nav>
+<div id="fpsPanel" class="glass" hidden role="dialog" aria-label="FPS 측정 결과" style="position:fixed;left:50%;top:110px;transform:translateX(-50%);z-index:8;width:min(430px,calc(100vw - 24px));border-radius:16px;padding:14px 16px;color:#fff">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b style="font-size:14px">FPS 측정 결과</b><button id="fpsClose" type="button" aria-label="닫기" style="background:none;border:0;color:#fff;font-size:16px;cursor:pointer;padding:2px 6px">✕</button></div>
+  <textarea id="fpsResult" readonly rows="5" style="width:100%;box-sizing:border-box;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:10px;color:#fff;font-size:12.5px;line-height:1.55;padding:9px 11px;resize:none"></textarea>
+  <button id="fpsCopy" type="button" style="margin-top:9px;width:100%;padding:9px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.1);color:#fff;font-weight:800;cursor:pointer">결과 복사</button>
+</div>
 <aside id="drawer" class="glass" hidden aria-label="설정 메뉴">
   <h2>모드</h2>
   <div id="modes" class="seg two"><button type="button" data-m="replay">그랑프리 다시보기</button><button type="button" data-m="drive">직접 주행</button></div>
@@ -5069,6 +5075,71 @@ document.getElementById('soundBtn').addEventListener('click',e=>{ setSound(!SND.
 window.__sound=()=>({on:SND.on,ctx:SND.ctx?SND.ctx.state:null,voices:SND.voices.length,
   freq:SND.voices[0]?Math.round(SND.voices[0].oscA.frequency.value):0,
   gain:SND.voices[0]?+SND.voices[0].g.gain.value.toFixed(3):0});
+
+// FPS 60초 측정 (검수 패키지): 평균/1%Low/프레임타임 스파이크를 화면에 표시
+(() => {
+  const btn = document.getElementById('fpsBtn');
+  const label = document.getElementById('fpsBtnLabel');
+  const panel = document.getElementById('fpsPanel');
+  const result = document.getElementById('fpsResult');
+  if (!btn || !label || !panel || !result) return;
+  let measuring = false, frames = [], last = 0, t0 = 0, raf = 0, hiddenMs = 0, hiddenAt = 0;
+  const DURATION = 60000;
+  function finish(cancelled) {
+    measuring = false;
+    cancelAnimationFrame(raf);
+    btn.setAttribute('aria-pressed', 'false');
+    label.textContent = 'FPS 측정';
+    if (cancelled) { toast('FPS 측정 취소'); return; }
+    const usable = frames.filter(v => v > 0 && v < 1000);
+    if (usable.length < 60) { toast('측정 프레임이 부족합니다. 다시 시도해 주세요'); return; }
+    const sorted = [...usable].sort((a, b) => a - b);
+    const avgMs = usable.reduce((s, v) => s + v, 0) / usable.length;
+    const p99 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.99))];
+    const spikes = usable.filter(v => v > 33).length;
+    const text = '[FPS 측정 결과]\n'
+      + '평균 ' + (1000 / avgMs).toFixed(1) + 'fps · 1%Low ' + (1000 / p99).toFixed(1) + 'fps\n'
+      + '평균 프레임타임 ' + avgMs.toFixed(2) + 'ms · 33ms 초과 스파이크 ' + spikes + '회\n'
+      + '총 ' + usable.length + '프레임 / 60초'
+      + (hiddenMs > 500 ? '\n주의: 측정 중 탭 비활성 ' + (hiddenMs / 1000).toFixed(1) + '초 포함' : '');
+    result.value = text;
+    panel.hidden = false;
+    toast('FPS 측정 완료');
+  }
+  function tick(now) {
+    if (!measuring) return;
+    if (last) frames.push(now - last);
+    last = now;
+    const remain = Math.ceil((DURATION - (now - t0)) / 1000);
+    label.textContent = '측정 중 ' + Math.max(0, remain) + '초';
+    if (now - t0 >= DURATION) { finish(false); return; }
+    raf = requestAnimationFrame(tick);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!measuring) return;
+    if (document.hidden) hiddenAt = performance.now();
+    else if (hiddenAt) { hiddenMs += performance.now() - hiddenAt; hiddenAt = 0; last = 0; }
+  });
+  btn.addEventListener('click', e => {
+    e.currentTarget.blur();
+    if (measuring) { finish(true); return; }
+    measuring = true; frames = []; last = 0; hiddenMs = 0; hiddenAt = 0;
+    t0 = performance.now();
+    panel.hidden = true;
+    btn.setAttribute('aria-pressed', 'true');
+    label.textContent = '측정 중 60초';
+    toast('FPS 측정 시작, 60초간 주행하세요 (다시 누르면 취소)');
+    raf = requestAnimationFrame(tick);
+  });
+  document.getElementById('fpsClose').addEventListener('click', () => { panel.hidden = true; });
+  document.getElementById('fpsCopy').addEventListener('click', async e => {
+    const b = e.currentTarget;
+    try { await navigator.clipboard.writeText(result.value); b.textContent = '복사됨'; }
+    catch (_) { result.select(); document.execCommand('copy'); b.textContent = '복사됨'; }
+    setTimeout(() => { b.textContent = '결과 복사'; }, 1600);
+  });
+  window.__fpsMeasure = () => ({ measuring, frames: frames.length });
+})();
 </script>
 </body>
 </html>
