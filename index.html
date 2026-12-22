@@ -674,7 +674,7 @@ const nightMat=new THREE.ShaderMaterial({ depthTest:false, depthWrite:false,
   vertexShader:`varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`,
   fragmentShader:`precision highp float; varying vec2 vUv; uniform sampler2D tColor,tDepth,tLM,tGH; uniform float fall; uniform mat4 invPV; uniform vec4 lmRect;
     void main(){ vec3 col=texture2D(tColor,vUv).rgb; float dep=texture2D(tDepth,vUv).x; vec4 p=invPV*vec4(vUv*2.-1.,dep*2.-1.,1.); p/=p.w;
-      vec2 uv=(p.xz-lmRect.xy)*lmRect.zw; vec3 L=vec3(0.); if(uv.x>0.&&uv.x<1.&&uv.y>0.&&uv.y<1.){ L=texture2D(tLM,uv).rgb; L*=L;
+      vec2 uv=(p.xz-lmRect.xy)*lmRect.zw; vec3 L=vec3(0.); if(uv.x>0.&&uv.x<1.&&uv.y>0.&&uv.y<1.){ L=texture2D(tLM,uv).rgb; L*=L; L=L*0.86+vec3(0.14);   /* 조명지도 경계·구멍이 어두운 패치로 드러나지 않게 하한 */
         if(fall>0.) L*=mix(1.,0.06,smoothstep(fall,fall*3.2,p.y-texture2D(tGH,uv).r)); }   /* 가로등 빛은 높은 벽까지 닿지 않음(T.nightCity.fall m) */
       float lum=dot(col,vec3(0.3,0.59,0.11)); vec3 nightC=mix(vec3(lum),col,0.55)*vec3(0.050,0.062,0.105);     // 불빛이 닿지 않는 곳: 어둡고 푸르스름하게
       vec3 lit=col*L*1.12; float glow=smoothstep(3.0,9.0,lum);                                                // 조명 기구 자체는 그대로 밝게
@@ -683,7 +683,7 @@ nightScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2), nightMat));
 const SKY_MATS=[], NIGHT_U={value:0};
 function setNight(on){ state.night=!!on; const b=document.getElementById('nightBtn');
   if(b){ b.querySelector('b').textContent=on?'밤':'낮'; b.setAttribute('aria-pressed',on?'true':'false'); }
-  if(sun){ sun.intensity=on?0.85:3.95; sun.color.set(on?'#b9c8ff':(track?track.T.palette.sun:'#fff6ea')); }
+  if(sun){ sun.intensity=on?0.85:3.95; sun.color.set(on?'#b9c8ff':(track?track.T.palette.sun:'#fff6ea')); sun.castShadow=!on; }   /* 밤에는 방향광 그림자 끔: 프러스텀 경계·애크니 어두운 패치 제거, 야간 조명은 조명지도+블롭 그림자 담당 */
   if(hemiL) hemiL.intensity=on?1.5:1.02;
   if(scene&&track){ scene.fog.color.set(on?'#101827':track.T.palette.sky); scene.background=new THREE.Color(on?'#0b1220':track.T.palette.sky); }
   for(const m of SKY_MATS) m.uniforms.night.value=on?1:0; NIGHT_U.value=on?1:0;
@@ -1722,7 +1722,7 @@ function buildScene(id){
     const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({map:TX.T.ads,roughness:0.5,side:THREE.DoubleSide,envMapIntensity:0.5})); m.castShadow=true; scene.add(m); }
   d.fence=(i0,count,off,y0,y1)=>{ const p=[],u=[],ix=[]; for(let k=0;k<=count;k++){ const i=((i0+k)%N+N)%N, o=typeof off==='function'?off(i):off; p.push(X[i]+d.rx(i)*o,Y[i]+y0,Z[i]+d.rz(i)*o, X[i]+d.rx(i)*o,Y[i]+y1,Z[i]+d.rz(i)*o); u.push(k*d.ds/5,0,k*d.ds/5,1); if(k<count){ const q=k*2; ix.push(q,q+2,q+1,q+1,q+2,q+3); } }
     const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(p,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(u,2)); g.setIndex(ix); g.computeVertexNormals();
-    const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({map:TX.T.fence,alphaTest:0.35,side:THREE.DoubleSide,roughness:0.6,metalness:0.4})); m.castShadow=true; scene.add(m); };
+    const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({map:TX.T.fence,alphaTest:0.35,side:THREE.DoubleSide,roughness:0.6,metalness:0.4})); m.castShadow=false;   /* 투명 펜스가 솔리드 그림자를 만들지 않게 */ scene.add(m); };
   const CF={m:[],mu:[],c:[],post:[],arm:[]};
   const catchF=(i0,count,sg)=>{ let acc=0; for(let k=0;k<count;k++){ const i=(i0+k)%N, j=(i+1)%N, oi=sg*((sg<0?d.OL[i]:d.OR[i])+1.25), oj=sg*((sg<0?d.OL[j]:d.OR[j])+1.25);
       const bi=[X[i]+d.rx(i)*oi,Y[i],Z[i]+d.rz(i)*oi], bj=[X[j]+d.rx(j)*oj,Y[j],Z[j]+d.rz(j)*oj], li=[-sg*d.rx(i)*0.8,-sg*d.rz(i)*0.8], lj=[-sg*d.rx(j)*0.8,-sg*d.rz(j)*0.8], seg=Math.hypot(bj[0]-bi[0],bj[2]-bi[2]);
